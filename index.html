@@ -71,6 +71,8 @@ main{position:absolute;inset:0}
 #stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 #stage.pan{cursor:grabbing}
 #stage [data-id],#stage [data-link],#stage [data-act],#stage [data-title]{cursor:pointer;outline:none}
+#stage .grab{cursor:move}#stage .grab:hover{stroke:#ff2e7e}
+#stage text{pointer-events:none}
 #stage .hit{transition:stroke-width .15s}#stage [data-id]:hover .hit{stroke-width:4}
 #stage [data-id]:focus-visible .hit{stroke:#ff2e7e;stroke-width:4}
 #zoom{position:absolute;left:14px;bottom:14px}#zoom button{justify-content:center;min-width:42px}
@@ -164,6 +166,7 @@ const fontCss=n=>(window.FONT_DATA?.[n]||[]).map((d,i)=>`@font-face{font-family:
 {const st=document.createElement('style');st.textContent=Object.keys(window.FONT_DATA||{}).map(fontCss).join('\n');document.head.append(st)}
 
 /* ---------- state ---------- */
+let D=null; // the drag in progress
 let S,IMG={},past=[],future=[],lastKey=null,sel=null,linking=null,cut=false;
 const V={x:0,y:0,z:1,auto:true};
 let G=null; // last computed geometry
@@ -201,8 +204,9 @@ function clean(d){
  if(!s.people.length)throw Error('empty');
  const by=new Map(s.people.map(p=>[p.id,p]));
  for(const p of s.people){if(!by.has(p.parent))p.parent=null;const t=new Set([p.id]);let q=p;while(q.parent){if(t.has(q.parent)){q.parent=null;break}t.add(q.parent);q=by.get(q.parent);if(!by.has(q.parent))q.parent=null}}
- s.links=(Array.isArray(d.links)?d.links:[]).filter(l=>l&&Array.isArray(l.members)).map((l,i)=>({id:'l'+i+uid(),members:[...new Set(l.members)].filter(m=>by.has(m)),note:str(l.note,1000),color:/^#[0-9a-f]{6}$/i.test(l.color)?l.color:undefined,dx:Number.isFinite(l.dx)?l.dx:undefined,dy:Number.isFinite(l.dy)?l.dy:undefined})).filter(l=>l.members.length>1);
+ s.links=(Array.isArray(d.links)?d.links:[]).filter(l=>l&&Array.isArray(l.members)).map((l,i)=>({id:'l'+i+uid(),members:[...new Set(l.members)].filter(m=>by.has(m)),note:str(l.note,1000),color:/^#[0-9a-f]{6}$/i.test(l.color)?l.color:undefined,dx:Number.isFinite(l.dx)?l.dx:undefined,dy:Number.isFinite(l.dy)?l.dy:undefined,via:bends(l.via,by)})).filter(l=>l.members.length>1);
  return[s,imgs]}
+const bends=(v,by)=>{const o=Object.entries(v&&typeof v==='object'?v:{}).filter(([k,q])=>by.has(k)&&Array.isArray(q)&&q.length===2&&q.every(Number.isFinite));return o.length?Object.fromEntries(o):undefined};
 const bundle=()=>{const images={};for(const p of S.people)if(p.img&&IMG[p.img])images[p.img]=IMG[p.img];return{app:'org-chart-builder',v:1,...S,images}};
 
 let saveT;
@@ -272,52 +276,73 @@ const grow=(b,c)=>{b.l=Math.min(b.l,c.l);b.r=Math.max(b.r,c.r);b.t=Math.min(b.t,
 
 function placeNotes(cards,solids,box){
  const all=[...cards.values()],done=[];
- return S.links.map(l=>{const ms=l.members.map(m=>cards.get(m)),lines=wrap(l.note,12.5,400,184),o={l,ms,lines,paths:[],box:null};
-  if(!lines.length&&ms.length<3)return o;
+ return S.links.map(l=>{const ms=l.members.map(m=>cards.get(m)),lines=wrap(l.note,12.5,400,184),o={l,ms,lines,paths:[],to:[],joins:[],box:null};
+  if(!lines.length)return o;
   const w=lines.length?Math.max(...lines.map(t=>width(t,12.5,400)))+20:12,h=lines.length?lines.length*16+12:12;
   const mx=ms.reduce((a,c)=>a+(c.l+c.r)/2,0)/ms.length,my=ms.reduce((a,c)=>a+(c.t+c.b)/2,0)/ms.length;o.mx=mx;o.my=my;
   let bx,by;
   const over=(x,y)=>all.some(c=>x-w/2<c.r+4&&x+w/2>c.l-4&&y-h/2<c.b+4&&y+h/2>c.t-4);
-  if(l.dx!=null&&!over(mx+l.dx,my+l.dy)){bx=mx+l.dx;by=my+l.dy}else{let best=1e9;bx=mx;by=box.b+40;
+  if(l.dx!=null){const wx=mx+l.dx,wy=my+l.dy;bx=wx;by=wy;if(over(wx,wy)){let best=1e9;for(let a=-400;a<=400;a+=8)for(let b=-320;b<=320;b+=8){const d=Math.hypot(a,b);if(d<best&&!over(wx+a,wy+b)){best=d;bx=wx+a;by=wy+b}}}}else{let best=1e9;bx=mx;by=box.b+40;
    const cost=(x,y)=>ms.reduce((a,c)=>a+Math.max(c.l-x-w/2,0,x-w/2-c.r)+1.3*Math.max(c.t-y-h/2,0,y-h/2-c.b),0)+.15*(Math.abs(x-mx)+Math.abs(y-my));
    const free=(x,y)=>{const a={l:x-w/2,r:x+w/2,t:y-h/2,b:y+h/2},no=(c,g)=>a.l<c.r+g&&a.r>c.l-g&&a.t<c.b+g&&a.b>c.t-g;return!all.some(c=>no(c,16))&&!done.some(c=>no(c,14))&&!solids.some(([x1,y1,x2,y2])=>no({l:Math.min(x1,x2),r:Math.max(x1,x2),t:Math.min(y1,y2),b:Math.max(y1,y2)},6))};
    const px=w+90,py=h+60,gs=Math.max(12,(box.r-box.l)/220);
    for(let y=box.t-py/2;y<=box.b+py;y+=8)for(let x=box.l-px/2;x<=box.r+px/2;x+=gs){const c=cost(x,y);if(c<best&&free(x,y)){best=c;bx=x;by=y}}}
   o.box={l:bx-w/2,r:bx+w/2,t:by-h/2,b:by+h/2};done.push(o.box);return o})}
 
-/* Dotted lines travel in the lanes between boxes: A* over a sparse grid of lane coordinates. */
+/* Dotted lines travel in the lanes between boxes, on a sparse grid of lane coordinates. Each link grows as one
+   tree: every further person joins at the cheapest point of what is already drawn, so lines merge, never double up. */
 function routeLinks(links,cards,box,solids){
  if(!links.length)return;
- const X=new Set(),Y=new Set(),obs=[...cards.values(),...links.filter(l=>l.box).map(l=>l.box)];
- const ports=c=>{const w=c.r-c.l,mx=(c.l+c.r)/2,my=(c.t+c.b)/2,card=!!c.p,g=14,o=[[c.l,my,c.l-g,my],[c.r,my,c.r+g,my]];for(const x of card?[c.l+w/4,c.r-w/4]:[mx]){const lf=x<mx;if(!(card&&(lf?c.p.key:c.p.hostile)))o.push([x,c.t,x,c.t-g]);if(!(card&&(lf?c.p.whistle:c.p.former)))o.push([x,c.b,x,c.b+g])}return o.map(a=>a.map(R))};
- for(const c of obs){ports(c).forEach(q=>{X.add(q[2]);Y.add(q[3])});for(const g of[14,22]){X.add(R(c.l-g));X.add(R(c.r+g));Y.add(R(c.t-g));Y.add(R(c.b+g))}}
+ const X=new Set(),Y=new Set(),obs=[...cards.values(),...links.filter(l=>l.box).map(l=>l.box)],GAP=14,TURN=26;
+ for(const c of obs){const w=c.r-c.l;for(const x of c.p?[c.l+w/4,c.r-w/4]:[(c.l+c.r)/2])X.add(R(x));Y.add(R((c.t+c.b)/2));for(const g of[GAP,22]){X.add(R(c.l-g));X.add(R(c.r+g));Y.add(R(c.t-g));Y.add(R(c.b+g))}}
+ for(const o of links){o.bend=new Map();for(const c of o.ms){const v=o.l.via?.[c.p.id];if(!v)continue;let x=(c.l+c.r)/2+v[0],y=(c.t+c.b)/2+v[1];for(let t=0;t<4;t++)for(const q of obs)if(x>q.l-12&&x<q.r+12&&y>q.t-12&&y<q.b+12){const e=[[x-q.l,q.l-GAP,y],[q.r-x,q.r+GAP,y],[y-q.t,x,q.t-GAP],[q.b-y,x,q.b+GAP]].sort((a,b)=>a[0]-b[0])[0];x=e[1];y=e[2]}
+  x=R(x);y=R(y);if(obs.some(q=>x>q.l-11&&x<q.r+11&&y>q.t-11&&y<q.b+11))continue;X.add(x);Y.add(y);o.bend.set(c,[x,y])}}
  X.add(R(box.l-30));X.add(R(box.r+30));Y.add(R(box.t-30));Y.add(R(box.b+30));
- const xs=[...X].sort((a,b)=>a-b),ys=[...Y].sort((a,b)=>a-b),nx=xs.length,ny=ys.length,N=nx*ny,bh=new Uint8Array(N),bv=new Uint8Array(N),uh=new Uint16Array(N),uv=new Uint16Array(N);
- const xi=new Map(xs.map((v,i)=>[v,i])),yi=new Map(ys.map((v,i)=>[v,i]));
- for(const c of obs){const l=c.l-11,r=c.r+11,t=c.t-11,b=c.b+11;for(let j=0;j<ny;j++){const y=ys[j];if(y>=b)break;const inY=y>t,ov=j+1<ny&&ys[j+1]>t;if(!inY&&!ov)continue;for(let i=0;i<nx;i++){const x=xs[i];if(x>=r)break;if(inY&&i+1<nx&&xs[i+1]>l)bh[j*nx+i]=1;if(ov&&x>l)bv[j*nx+i]=1}}}
- /* running along a solid reporting line would hide the dots, so it costs extra */
- const sh=new Uint8Array(N),sv=new Uint8Array(N);
- for(const[x1,y1,x2,y2]of solids){const l=Math.min(x1,x2),r=Math.max(x1,x2),t=Math.min(y1,y2),b=Math.max(y1,y2);if(y1===y2)ys.forEach((y,j)=>{if(Math.abs(y-y1)<6)for(let i=0;i+1<nx;i++)if(xs[i]<r&&xs[i+1]>l)sh[j*nx+i]=1});else xs.forEach((x,i)=>{if(Math.abs(x-x1)<6)for(let j=0;j+1<ny;j++)if(ys[j]<b&&ys[j+1]>t)sv[j*nx+i]=1})}
- const route=(a,b,tag)=>{
-  const g=new Map(),from=new Map(),heap=[],ends=new Map(),hb={l:b.l-14,r:b.r+14,t:b.t-14,b:b.b+14};
+ const xs=[...X].sort((a,b)=>a-b),ys=[...Y].sort((a,b)=>a-b),nx=xs.length,ny=ys.length,N=nx*ny,xi=new Map(xs.map((v,i)=>[v,i])),yi=new Map(ys.map((v,i)=>[v,i]));
+ const bh=new Uint8Array(N),bv=new Uint8Array(N),bn=new Uint8Array(N),sh=new Uint8Array(N),sv=new Uint8Array(N),uh=new Uint8Array(N),uv=new Uint8Array(N);
+ for(const c of obs){const l=c.l-11,r=c.r+11,t=c.t-11,b=c.b+11;for(let j=0;j<ny;j++){const y=ys[j];if(y>=b)break;const inY=y>t,ov=j+1<ny&&ys[j+1]>t;if(!inY&&!ov)continue;for(let i=0;i<nx;i++){const x=xs[i];if(x>=r)break;if(inY&&x>l)bn[j*nx+i]=1;if(inY&&i+1<nx&&xs[i+1]>l)bh[j*nx+i]=1;if(ov&&x>l)bv[j*nx+i]=1}}}
+ /* running along (or right beside) another line costs extra */
+ const mark=(h,v,near,x1,y1,x2,y2)=>{const l=Math.min(x1,x2),r=Math.max(x1,x2),t=Math.min(y1,y2),b=Math.max(y1,y2);if(y1===y2)ys.forEach((y,j)=>{if(Math.abs(y-y1)<near)for(let i=0;i+1<nx;i++)if(xs[i]<r&&xs[i+1]>l)h[j*nx+i]=1});else xs.forEach((x,i)=>{if(Math.abs(x-x1)<near)for(let j=0;j+1<ny;j++)if(ys[j]<b&&ys[j+1]>t)v[j*nx+i]=1})};
+ for(const s of solids)mark(sh,sv,6,...s);
+ /* where a line may touch a box: anywhere along a side, but not under a badge or the reporting line */
+ const taken=[],busy=new Uint8Array(N);
+ const docks=c=>{const p=c.p,mx=(c.l+c.r)/2,my=(c.t+c.b)/2,q=(c.r-c.l)/4,out=[],put=(x,y,ox,oy,d,cost)=>{const i=xi.get(R(ox)),j=yi.get(R(oy));if(i!=null&&j!=null&&!bn[j*nx+i])out.push({x,y,n:j*nx+i,d,cost:cost+(taken.some(q=>Math.abs(q[0]-x)+Math.abs(q[1]-y)<10)?90:0)})},m=p?12:5;
+  for(const y of ys)if(y>c.t+m&&y<c.b-m){const k=.4*Math.abs(y-my);put(c.l,y,c.l-GAP,y,0,k);put(c.r,y,c.r+GAP,y,0,k)}
+  for(const x of xs)if(x>c.l+m&&x<c.r-m){const lf=x<mx;if(p&&Math.abs(x-mx)<22)continue;const k=.4*(p?Math.abs(x-(lf?c.l+q:c.r-q)):Math.abs(x-mx));if(!(p&&(lf?p.key:p.hostile)))put(x,c.t,x,c.t-GAP,1,k);if(!(p&&(lf?p.whistle:p.former)))put(x,c.b,x,c.b+GAP,1,k)}
+  return out};
+ const search=(sources,goals)=>{
+  const g=new Map(),from=new Map(),src=new Map(),heap=[],end=new Map();
+  for(const c of goals)for(const k of c.dock||docks(c))(end.get(k.n)||end.set(k.n,[]).get(k.n)).push({...k,c});
   const push=(f,k)=>{let i=heap.push([f,k])-1;while(i){const q=(i-1)>>1;if(heap[q][0]<=f)break;[heap[q],heap[i]]=[heap[i],heap[q]];i=q}};
   const pop=()=>{const r=heap[0],e=heap.pop();if(heap.length){heap[0]=e;let i=0;for(;;){let c=2*i+1;if(c>=heap.length)break;if(c+1<heap.length&&heap[c+1][0]<heap[c][0])c++;if(heap[c][0]>=heap[i][0])break;[heap[c],heap[i]]=[heap[i],heap[c]];i=c}}return r};
-  const est=n=>{const x=xs[n%nx],y=ys[n/nx|0];return Math.max(hb.l-x,0,x-hb.r)+Math.max(hb.t-y,0,y-hb.b)};
-  const open=(n,d,cost,prev)=>{const k=n*2+d;if(cost<(g.get(k)??1e9)){g.set(k,cost);from.set(k,prev);push(cost+est(n),k)}};
-  const st=new Map();
-  for(const q of ports(b))ends.set(yi.get(q[3])*nx+xi.get(q[2]),q);
-  for(const q of ports(a)){const n=yi.get(q[3])*nx+xi.get(q[2]),d=q[0]===q[2]?1:0;st.set(n*2+d,q);open(n,d,0,-1)}
-  while(heap.length){const[f,k]=pop(),n=k>>1,d=k&1,c=g.get(k);if(f>c+est(n)+.01)continue;
-   const e=ends.get(n);
-   if(e){const pts=[[e[0],e[1]]];let q=k,p0=k;const tags=[];while(q!==-1){const m=q>>1;pts.push([xs[m%nx],ys[m/nx|0]]);const pr=from.get(q);if(pr!==-1){const o=pr>>1;if((o/nx|0)===(m/nx|0))uh[Math.min(o,m)]=tag;else uv[Math.min(o,m)]=tag}p0=q;q=pr}const s=st.get(p0);pts.push([s[0],s[1]]);return tidy(pts.reverse())}
-   const i=n%nx,j=n/nx|0;
-   const go=(m,e,blocked,used,len,nd)=>{if(blocked[e])return;const u=used[e],on=(nd?sv:sh)[e];open(m,nd,c+len*((u&&u!==tag?5:1)+(on?6:0))+(nd!==d?26:0),k)};
-   if(i+1<nx)go(n+1,n,bh,uh,xs[i+1]-xs[i],0);if(i)go(n-1,n-1,bh,uh,xs[i]-xs[i-1],0);
-   if(j+1<ny)go(n+nx,n,bv,uv,ys[j+1]-ys[j],1);if(j)go(n-nx,n-nx,bv,uv,ys[j]-ys[j-1],1)}
-  return[[(a.l+a.r)/2,a.b],[(b.l+b.r)/2,b.t]]};
- links.forEach((o,i)=>{o.paths=o.box?o.ms.map(m=>route(m,o.box,i+1)):o.ms.slice(1).map(m=>route(o.ms[0],m,i+1))})}
+  const est=n=>{const x=xs[n%nx],y=ys[n/nx|0];let m=1e9;for(const c of goals)m=Math.min(m,Math.max(c.l-GAP-x,0,x-c.r-GAP)+Math.max(c.t-GAP-y,0,y-c.b-GAP));return m};
+  const open=(n,d,cost,prev)=>{const k=n*2+d;if(cost<(g.get(k)??1e9)){g.set(k,cost);from.set(k,prev);push(cost+est(n),k);return true}};
+  for(const s of sources)for(const d of s.d==null?[0,1]:[s.d])if(open(s.n,d,s.cost,-1))src.set(s.n*2+d,s);
+  let best=1e9,hit=null;
+  while(heap.length){const[f,k]=pop();if(f>=best)break;const n=k>>1,d=k&1,c=g.get(k);if(f>c+est(n)+.01)continue;
+   for(const e of end.get(n)||[]){const t=c+e.cost+(e.d!==d?TURN:0);if(t<best){best=t;hit=[k,e]}}
+   const i=n%nx,j=n/nx|0,go=(m,e,b,u,s,len,nd)=>{if(!b[e])open(m,nd,c+(busy[m]?20:0)+len*(1+(u[e]?6:0)+(s[e]?6:0))+(nd!==d?TURN:0),k)};
+   if(i+1<nx)go(n+1,n,bh,uh,sh,xs[i+1]-xs[i],0);if(i)go(n-1,n-1,bh,uh,sh,xs[i]-xs[i-1],0);
+   if(j+1<ny)go(n+nx,n,bv,uv,sv,ys[j+1]-ys[j],1);if(j)go(n-nx,n-nx,bv,uv,sv,ys[j]-ys[j-1],1)}
+  if(!hit)return null;
+  const nodes=[];let q=hit[0],first=q;while(q!==-1){if(nodes[0]!==q>>1)nodes.unshift(q>>1);first=q;q=from.get(q)}
+  return{nodes,end:hit[1],start:src.get(first),d:hit[0]&1}};
+ for(const o of links){
+  const tree=new Set(),rest=new Set(o.ms),near=c=>Math.hypot((c.l+c.r)/2-o.cx,(c.t+c.b)/2-o.cy);o.cx=o.ms.reduce((a,c)=>a+(c.l+c.r)/2,0)/o.ms.length;o.cy=o.ms.reduce((a,c)=>a+(c.t+c.b)/2,0)/o.ms.length;o.paths=[];o.joins=[];o.to=[];
+  let hub=o.box;if(!hub){hub=o.ms.reduce((a,c)=>near(c)<near(a)?c:a);rest.delete(hub)}
+  while(rest.size){
+   const n=o.paths.length,src=n&&!o.box?[]:docks(hub).filter(k=>!tree.has(k.n));
+   /* the second line leaves the note by another side, so the note sits on the line; later ones join wherever is shortest */
+   if(n&&!(o.box&&o.ms.length===2))for(const k of tree)src.push({n:k,cost:o.box&&n===1?110:0,tree:true});
+   const pin=(c,q)=>({l:q[0]+GAP,r:q[0]-GAP,t:q[1]+GAP,b:q[1]-GAP,to:c,dock:[0,1].map(d=>({x:q[0],y:q[1],n:yi.get(q[1])*nx+xi.get(q[0]),d,cost:0}))}),goals=[...rest].map(c=>o.bend.has(c)?pin(c,o.bend.get(c)):c);
+   let r=search(src,goals);
+   if(r?.end.c.to){const a=r,c=a.end.c.to,g=a.nodes.map(k=>[xs[k%nx],ys[k/nx|0]]);for(let i=1;i<g.length;i++)mark(uh,uv,3,...g[i-1],...g[i]);const n=a.nodes[a.nodes.length-1],b=search([{n,d:a.d,cost:0},{n,d:1-a.d,cost:TURN}],[c]);r=b?{nodes:[...a.nodes,...b.nodes.slice(1)],start:a.start,end:b.end}:search(src,[c])}
+   if(!r){const c=[...rest][0];rest.delete(c);o.to.push(c.p.id);o.paths.push([[(hub.l+hub.r)/2,(hub.t+hub.b)/2],[(c.l+c.r)/2,c.b]]);continue}
+   const pts=r.nodes.map(k=>[xs[k%nx],ys[k/nx|0]]);if(r.start.tree)o.joins.push(pts[0]);else{pts.unshift([r.start.x,r.start.y]);taken.push(pts[0])}pts.push([r.end.x,r.end.y]);taken.push(pts[pts.length-1]);
+   r.nodes.forEach(k=>tree.add(k));rest.delete(r.end.c);const p=tidy(pts);for(let i=1;i<p.length;i++)mark(uh,uv,7,...p[i-1],...p[i]);o.paths.push(p);o.to.push(r.end.c.p.id)}
+  tree.forEach(k=>busy[k]=1)}}
 const tidy=p=>p.filter((q,i)=>!i||i===p.length-1||!((p[i-1][0]===q[0]&&q[0]===p[i+1][0])||(p[i-1][1]===q[1]&&q[1]===p[i+1][1])));
-function round(p,r=9){let d=`M${R(p[0][0])} ${R(p[0][1])}`;for(let i=1;i<p.length-1;i++){const[a,b,c]=[p[i-1],p[i],p[i+1]],l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.min(r,l1/2,l2/2);if(!k)continue;d+=`L${R(b[0]+(a[0]-b[0])*k/l1)} ${R(b[1]+(a[1]-b[1])*k/l1)}Q${R(b[0])} ${R(b[1])} ${R(b[0]+(c[0]-b[0])*k/l2)} ${R(b[1]+(c[1]-b[1])*k/l2)}`}const e=p[p.length-1];return d+`L${R(e[0])} ${R(e[1])}`}
+function round(p,joins=[],r=9){let d=`M${R(p[0][0])} ${R(p[0][1])}`;for(let i=1;i<p.length-1;i++){const[a,b,c]=[p[i-1],p[i],p[i+1]],l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.min(r,l1/2,l2/2);if(!k)continue;if(joins.some(j=>j[0]===b[0]&&j[1]===b[1])){d+=`L${R(b[0])} ${R(b[1])}`;continue}d+=`L${R(b[0]+(a[0]-b[0])*k/l1)} ${R(b[1]+(a[1]-b[1])*k/l1)}Q${R(b[0])} ${R(b[1])} ${R(b[0]+(c[0]-b[0])*k/l2)} ${R(b[1]+(c[1]-b[1])*k/l2)}`}const e=p[p.length-1];return d+`L${R(e[0])} ${R(e[1])}`}
 
 /* ---------- drawing (screen and saved files share this) ---------- */
 const photoBox=p=>{const im=IMG[p.img],c=p.crop||{x:.5,y:.25,z:1},k=Math.max(PW/im.w,PH/im.h)*c.z,w=im.w*k,h=im.h*k;return{x:-(w-PW)*c.x,y:-(h-PH)*c.y,w,h}};
@@ -325,8 +350,8 @@ function paint(g,live,baked={}){
  const p=pal(),t=(x,y,s,size,w,fill,anchor='start')=>`<text x="${R(x)}" y="${R(y)}" font-size="${size}" font-weight="${w}" fill="${fill}" text-anchor="${anchor}">${esc(s)}</text>`;
  let o='';
  o+=`<g ${live?'class="wires" ':''}fill="none" stroke="${p.line}" stroke-width="2" stroke-linecap="square">${g.solids.map(s=>`<path d="M${R(s[0])} ${R(s[1])}L${R(s[2])} ${R(s[3])}"/>`).join('')}</g>`;
- for(const k of g.links){const c=k.l.color||p.ink,ds=k.paths.map(q=>round(q)),on2=live&&sel?.id===k.l.id;
-  o+=`<g ${live?`data-link="${k.l.id}" tabindex="0" role="button" aria-label="Dotted line: ${esc(k.l.note||'no note')}"`:''}>${live?ds.map(d=>`<path d="${d}" fill="none" stroke="${on2?'#ff2e7e':'transparent'}" stroke-opacity=".35" stroke-width="16" pointer-events="stroke"/>`).join(''):''}${ds.map(d=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 6.5"/>`).join('')}`;
+ for(const k of g.links){const c=k.l.color||p.ink,ds=k.paths.map(q=>round(q,k.joins)),on2=live&&sel?.id===k.l.id;
+  o+=`<g ${live?`data-link="${k.l.id}" tabindex="0" role="button" aria-label="Dotted line: ${esc(k.l.note||'no note')}"`:''}>${live?ds.map((d,i)=>`<path class="grab" data-m="${k.to[i]}" d="${d}" fill="none" stroke="${on2?'#ff2e7e':'transparent'}" stroke-opacity=".35" stroke-width="16" pointer-events="stroke"/>`).join(''):''}${ds.map(d=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="2.6" pointer-events="none" stroke-linecap="round" stroke-dasharray="0.1 6.5"/>`).join('')}${k.joins.map(q=>`<circle cx="${R(q[0])}" cy="${R(q[1])}" r="4.5" fill="${c}" pointer-events="none"/>`).join('')}`;
   if(k.box){const b=k.box,mx=(b.l+b.r)/2;o+=k.lines.length?`<rect data-note="1" x="${R(b.l)}" y="${R(b.t)}" width="${R(b.r-b.l)}" height="${R(b.b-b.t)}" rx="6" fill="${p.bg}" stroke="${on2?'#ff2e7e':c}" stroke-width="${on2?2.5:1.2}"/>`+k.lines.map((s,i)=>t(mx,b.t+18+i*16,s,12.5,400,p.ink,'middle')).join(''):`<circle data-note="1" cx="${R(mx)}" cy="${R((b.t+b.b)/2)}" r="6" fill="${c}"/>`}
   o+='</g>'}
  for(const c of g.cards.values()){const q=c.p,s=shade(q),ink=on(s.fill),x=c.l,y=c.t;
@@ -348,7 +373,7 @@ function paint(g,live,baked={}){
 const stage=$('stage');
 function draw(move=false){const old=G?.cards,was=shown;
  $('undo').disabled=!past.length;$('redo').disabled=!future.length;$('sample').hidden=!S.sample;
- G=layout();if(V.auto)fit(false);
+ G=layout();if(V.auto&&!D?.live)fit(false);
  const a=document.activeElement?.closest?.('#stage [data-id],#stage [data-link]'),foc=a&&(a.dataset.id||a.dataset.link);
  $('wrap').style.backgroundColor=pal().bg;
  stage.innerHTML=`<g id="view" font-family="${FONTS[S.font]}">${paint(G,true)}<g id="over"></g></g>`;
@@ -419,7 +444,7 @@ function panel(){
   <section><h3>Remove</h3><button class="danger" data-do="del">Remove ${ks.length?'only this person':'this person'}</button>${ks.length?`<p>${p.parent?`Their direct reports move up to ${esc(label(P(p.parent)))}.`:'Their direct reports move to the top.'}</p><button class="danger" data-do="delall">Remove with everyone below (${t.length+1})</button>`:''}</section>`}
  else if(sel?.t==='l'){const l=S.links.find(q=>q.id===sel.id),rest=S.people.filter(p=>!l.members.includes(p.id));
   h=`<div class="head"><h2>Dotted line</h2><button class="x" data-do="done" aria-label="Done" title="Done"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <section><label class="lab" for="note">Note on the line</label><textarea id="note" placeholder="For example: approved invoices for both teams">${esc(l.note)}</textarea><p>Drag the note on the chart to place it yourself.</p>${l.dx!=null?'<button data-do="autonote">Place the note automatically</button>':''}</section>
+  <section><label class="lab" for="note">Note on the line</label><textarea id="note" placeholder="For example: approved invoices for both teams">${esc(l.note)}</textarea><p>On the chart, drag any part of the line to bend it, or drag the note to move it.</p>${l.dx!=null||l.via?'<button data-do="autonote">Reset line and note position</button>':''}</section>
   <section><h3>People connected</h3><div class="list">${l.members.map(m=>`<div><span>${esc(label(P(m)))}</span><button data-drop="${m}" ${l.members.length<3?'disabled title="A line needs two people"':''}>Remove</button></div>`).join('')}</div>${rest.length?`<label class="lab" for="join">Add another person</label><select id="join">${opts([['','Choose a person'],...rest.map(p=>[p.id,label(p)])],'')}</select>`:''}</section>
   <section><h3>Line color</h3>${swatches(l.color||pal().ink,'lineColor')}<button data-do="linereset" ${l.color?'':'disabled'}>Reset line color</button></section>
   <button class="danger" data-do="dellink">Delete this dotted line</button>`}
@@ -454,7 +479,7 @@ $('panel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  else if(d.color)commit(()=>{if(p)p.color=d.color;else l.color=hex(d.color)});
  else if(d.drop)commit(()=>l.members=l.members.filter(m=>m!==d.drop));
  else({done:()=>pick(null),recolor:()=>commit(()=>{delete p.color}),photo:()=>{photoFor=p.id;$('photoFile').click()},nophoto:()=>commit(()=>{delete p.img;delete p.crop}),left:()=>shift(p.id,-1),right:()=>shift(p.id,1),dotted:()=>startLink([p.id]),del:()=>remove(p.id,false),delall:()=>remove(p.id,true),
-  autonote:()=>commit(()=>{delete l.dx;delete l.dy}),linereset:()=>commit(()=>{delete l.color}),dellink:()=>{sel=null;commit(()=>S.links=S.links.filter(q=>q!==l))},
+  autonote:()=>commit(()=>{delete l.dx;delete l.dy;delete l.via}),linereset:()=>commit(()=>{delete l.color}),dellink:()=>{sel=null;commit(()=>S.links=S.links.filter(q=>q!==l))},
   addtop:()=>{const n=person(null);n.auto=0;commit(()=>S.people.push(n));pick('p',n.id);reveal(n.id)}})[d.do]?.()});
 
 /* ---------- photos ---------- */
@@ -466,24 +491,29 @@ $('wrap').addEventListener('dragover',e=>e.preventDefault());
 $('wrap').addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(!f)return;const id=e.target.closest('[data-id]')?.dataset.id;if(/^image\/(?!svg)/.test(f.type)){id?setPhoto(id,f):toast('Drop the photo on a person to use it as their portrait.')}else openFile(f)});
 
 /* ---------- canvas input ---------- */
-const pts=new Map();let D=null;
+const pts=new Map();
 const at=e=>{const r=stage.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 const hitCard=(x,y,skip)=>{const wx=(x-V.x)/V.z,wy=(y-V.y)/V.z;for(const c of G.cards.values())if(c.p.id!==skip&&wx>=c.l&&wx<=c.r&&wy>=c.t&&wy<=c.b)return c};
 stage.addEventListener('pointerdown',e=>{if(e.button)return;const[x,y]=at(e);pts.set(e.pointerId,[x,y]);stage.setPointerCapture(e.pointerId);
  if(pts.size===2){const[a,b]=[...pts.values()];endDrag();D={k:'pinch',d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2]};return}
  const t=e.target,act=t.closest('[data-act]'),card=t.closest('[data-id]'),link=t.closest('[data-link]');
  if(document.activeElement?.closest?.('#panel'))document.activeElement.blur();
- D={k:act?'act':card?'card':link?'link':t.closest('[data-title]')?'title':'pan',id:act?.dataset.act||card?.dataset.id||link?.dataset.link,note:!!link,x,y,vx:V.x,vy:V.y,on:false,shift:e.shiftKey}});
+ D={k:act?'act':card?'card':link?'link':t.closest('[data-title]')?'title':'pan',id:act?.dataset.act||card?.dataset.id||link?.dataset.link,seg:t.closest('[data-m]')?.dataset.m,x,y,vx:V.x,vy:V.y,on:false,shift:e.shiftKey}});
 stage.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!D)return;const[x,y]=at(e);pts.set(e.pointerId,[x,y]);
  if(D.k==='pinch'){if(pts.size<2)return;const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];V.x+=m[0]-D.m[0];V.y+=m[1]-D.m[1];zoomAt(d/(D.d||1),...m);D.d=d;D.m=m;return}
  if(!D.on&&Math.hypot(x-D.x,y-D.y)<6)return;D.on=true;
  if(D.k==='card'&&!linking){const c=G.cards.get(D.id),dx=(x-D.x)/V.z,dy=(y-D.y)/V.z,to=hitCard(x,y,D.id);D.to=to?.p.id;
   $('over').innerHTML=(to?`<rect x="${to.l-6}" y="${to.t-6}" width="${G.W+12}" height="${G.H+12}" rx="14" fill="#ff2e7e" fill-opacity=".18" stroke="#ff2e7e" stroke-width="5"/>`:'')+`<g transform="translate(${dx} ${dy})" opacity=".85" pointer-events="none"><rect x="${c.l}" y="${c.t}" width="${G.W}" height="${G.H}" rx="9" fill="${shade(c.p).fill}" stroke="#ff2e7e" stroke-width="3"/><text x="${(c.l+c.r)/2}" y="${(c.t+c.b)/2+5}" font-size="15" font-weight="700" text-anchor="middle" fill="${on(shade(c.p).fill)}">${esc(label(c.p))}</text></g>`}
- else if(D.k==='link'){const o=G.links.find(q=>q.l.id===D.id);if(!o?.box)return;D.off=[(o.box.l+o.box.r)/2-o.mx+(x-D.x)/V.z,(o.box.t+o.box.b)/2-o.my+(y-D.y)/V.z];const w=o.box.r-o.box.l,h=o.box.b-o.box.t;$('over').innerHTML=`<rect x="${o.mx+D.off[0]-w/2}" y="${o.my+D.off[1]-h/2}" width="${w}" height="${h}" rx="6" fill="#ff2e7e" fill-opacity=".25" stroke="#ff2e7e" stroke-width="2"/>`}
+ else if(D.k==='link'){const l=S.links.find(q=>q.id===D.id),o=G.links.find(q=>q.l===l);if(!l)return;
+  if(!D.live){if(!D.seg&&!o?.box)return;D.live=true;D.was=JSON.stringify([l.dx,l.dy,l.via]);if(o.box)D.at=[(o.box.l+o.box.r)/2-o.mx,(o.box.t+o.box.b)/2-o.my]}
+  D.px=x;D.py=y;if(!D.raf)D.raf=requestAnimationFrame(()=>{if(!D?.live)return;D.raf=0;D.edit=bendTo(D);D.edit(S.links.find(q=>q.id===D.id));draw()})}
  else if(D.k!=='act'){V.x=D.vx+x-D.x;V.y=D.vy+y-D.y;V.auto=false;stage.classList.add('pan');view()}});
-function endDrag(){D=null;stage.classList.remove('pan');over()}
+/* on a line: pull that branch to the pointer. on a note: move the note. */
+function bendTo(d){const wx=(d.px-V.x)/V.z,wy=(d.py-V.y)/V.z;if(d.seg){const c=G.cards.get(d.seg),v=[R(wx-(c.l+c.r)/2),R(wy-(c.t+c.b)/2)];return l=>l.via={...l.via,[d.seg]:v}}const v=[R(d.at[0]+(d.px-d.x)/V.z),R(d.at[1]+(d.py-d.y)/V.z)];return l=>[l.dx,l.dy]=v}
+function endDrag(){const d=D;if(d?.live){cancelAnimationFrame(d.raf);d.edit=bendTo(d);const l=S.links.find(q=>q.id===d.id),w=JSON.parse(d.was);if(l)['dx','dy','via'].forEach((k,i)=>{if(w[i]==null)delete l[k];else l[k]=w[i]});D=null;draw()}
+ D=null;stage.classList.remove('pan');over()}
 stage.addEventListener('pointerup',e=>{pts.delete(e.pointerId);const d=D;if(!d)return;if(d.k==='pinch'){if(!pts.size)endDrag();return}endDrag();
- if(d.on){if(d.k==='card'&&d.to&&!linking){move(d.id,d.to);pick('p',d.id)}else if(d.k==='link'&&d.off){commit(()=>{const l=S.links.find(q=>q.id===d.id);[l.dx,l.dy]=d.off.map(R)});pick('l',d.id)}return}
+ if(d.on){if(d.k==='card'&&d.to&&!linking){move(d.id,d.to);pick('p',d.id)}else if(d.live){commit(()=>d.edit(S.links.find(q=>q.id===d.id)));pick('l',d.id)}return}
  activate(d.k,d.id,d.shift)});
 stage.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);endDrag()});
 function activate(k,id,shiftKey){if(k==='title')showPanel(true);
