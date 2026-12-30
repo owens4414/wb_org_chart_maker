@@ -201,7 +201,7 @@ function clean(d){
  const s=blank(),str=(v,n=400)=>typeof v==='string'?v.slice(0,n):'',col=c=>typeof c==='string'&&/^(#[0-9a-f]{6}|a\d{1,3}|top)$/i.test(c)?c:undefined,okId=v=>typeof v==='string'&&/^[\w-]{1,40}$/.test(v),num=(v,a,b,d)=>Number.isFinite(v)?Math.min(b,Math.max(a,v)):d;
  if(!d||!Array.isArray(d.people))throw Error('bad');
  const imgs={};for(const[k,v]of Object.entries(d.images||{}))if(okId(k)&&v&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v.src)&&v.w>0&&v.h>0)imgs[k]={src:v.src,w:+v.w,h:+v.h};
- s.title=str(d.title);s.subtitle=str(d.subtitle);if(Object.hasOwn(FONTS,d.font))s.font=d.font;if(Object.hasOwn(PALETTES,d.palette))s.palette=d.palette;s.fade=d.fade!==false;s.stack=!!d.stack;if(d.badgesIn===true)s.badgesIn=true;if(d.titleOver==='chart')s.titleOver='chart';s.sample=!!d.sample;
+ s.title=str(d.title);s.subtitle=str(d.subtitle);if(Object.hasOwn(FONTS,d.font))s.font=d.font;if(Object.hasOwn(PALETTES,d.palette))s.palette=d.palette;s.fade=d.fade!==false;s.stack=!!d.stack;if(typeof d.bg==='string'&&/^#[0-9a-f]{6}$/i.test(d.bg))s.bg=d.bg.toLowerCase();if(d.badgesIn===true)s.badgesIn=true;if(d.titleOver==='chart')s.titleOver='chart';s.sample=!!d.sample;
  const seen=new Set();s.people=[];
  for(const p of d.people)if(p&&okId(p.id)&&!seen.has(p.id)){seen.add(p.id);const q={id:p.id,name:str(p.name),title:str(p.title),parent:okId(p.parent)?p.parent:null,auto:num(p.auto,0,999,0)|0};
   if(col(p.color))q.color=p.color;for(const[f]of FLAGS)if(p[f])q[f]=true;
@@ -227,7 +227,12 @@ function step(from,to){if(!from.length)return;$('toast').hidden=true;to.push(JSO
 const undo=()=>step(past,future),redo=()=>step(future,past);
 
 /* ---------- color ---------- */
-const pal=()=>PALETTES[S.palette];
+/* the template, with the person's own background if they chose one; title, notes and lines shift only if they would be hard to read on it */
+let palMemo={};
+function pal(){const k=S.palette+(S.bg||'');if(palMemo.k===k)return palMemo.v;const b=PALETTES[S.palette];let v=b;
+ if(S.bg){const ink=con(b.ink,S.bg)>=4.5?b.ink:on(S.bg);v={...b,bg:S.bg,ink,line:con(b.line,S.bg)>=2.6?b.line:mix(ink,S.bg,.35)}}
+ palMemo={k,v};return v}
+const BACKS=[['#ffffff','White'],['#f8f5ee','Ivory'],['#eef4fa','Pale blue'],['#eff6ee','Pale green'],['#fcf0f1','Pale rose'],['#f1eef8','Pale violet'],['#e8ebee','Light gray'],['#c9d3dc','Slate gray'],['#1c2a38','Dark slate']];
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const mix=(a,b,t)=>{const x=rgb(a),y=rgb(b);return'#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')};
 const lum=h=>{const[r,g,b]=rgb(h).map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
@@ -235,7 +240,7 @@ const con=(a,b)=>{const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,
 const on=c=>con(c,'#ffffff')>=con(c,'#0a1318')?'#ffffff':'#0a1318';
 const hex=c=>c[0]==='#'?c:c==='top'?pal().top:pal().arms[+c.slice(1)%pal().arms.length];
 function eff(p){let k=0;for(;;){if(p.color)return{c:p.color,k};const q=P(p.parent);if(!q)return{c:'top',k};if(!q.parent)return{c:'a'+p.auto,k};p=q;k++}}
-function shade(p){const{c,k}=eff(p),h=hex(c),t=S.fade?[0,.62,.82][Math.min(k,2)]:0;return{fill:mix(h,pal().bg,t),edge:h}}
+function shade(p){const{c,k}=eff(p),h=hex(c),t=S.fade?[0,.62,.82][Math.min(k,2)]:0;return{fill:mix(h,pal().bg,t),edge:con(h,pal().bg)<1.35?pal().line:h}}
 function setAuto(p){if(depth(p)!==1)return;const used=new Set(S.people.filter(q=>q!==p&&q.parent&&!P(q.parent).parent).map(q=>q.auto));if(used.has(p.auto)||p.auto==null){let i=0;while(used.has(i))i++;p.auto=i}}
 /* adding or removing a level near the top must not recolor everyone */
 function keepColors(fn){const was=S.people.map(p=>[p.id,eff(p).c]);fn();const m=new Map(was);const go=p=>{const w=m.get(p.id);if(w&&eff(p).c!==w)p.color=w;kids(p.id).forEach(go)};roots().forEach(go)}
@@ -463,6 +468,7 @@ function panel(){
   <section><label class="lab" for="title">Chart title</label><input type="text" id="title" value="${esc(S.title)}" autocomplete="off"><label class="lab" for="subtitle">Subtitle (optional)</label><input type="text" id="subtitle" value="${esc(S.subtitle)}" autocomplete="off"><h3 id="tpl">Center the title over</h3><div class="seg" role="group" aria-labelledby="tpl"><button data-over="top" aria-pressed="${S.titleOver!=='chart'}">Top person</button><button data-over="chart" aria-pressed="${S.titleOver==='chart'}">Whole chart</button></div></section>
   <section><h3 id="bpl">Badge placement</h3><div class="seg" role="group" aria-labelledby="bpl"><button data-badges="edge" aria-pressed="${!S.badgesIn}">On the edge</button><button data-badges="in" aria-pressed="${!!S.badgesIn}">Inside the box</button></div></section>
   <section><h3>Color palette</h3><div class="pals">${Object.entries(PALETTES).map(([k,p])=>`<button data-pal="${k}" aria-pressed="${k===S.palette}">${mini(p)}${p.n}</button>`).join('')}</div></section>
+  <section><h3>Background color</h3><div class="sw">${BACKS.map(([c,n])=>`<button data-bg="${c}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${pal().bg===c}"></button>`).join('')}<input type="color" id="bgColor" value="${pal().bg}" aria-label="Pick any background color" title="Pick any color"></div><button data-do="bgreset" ${S.bg?'':'disabled'}>Use the palette's own background</button></section>
   <section><h3>Font</h3><div class="fonts">${Object.entries(FONTS).map(([f,c])=>`<button data-font="${f}" aria-pressed="${f===S.font}"><b style="font-family:${c}">Ag</b>${f}</button>`).join('')}</div></section>
   <section><h3>Layout</h3><label class="check"><input type="checkbox" id="fade" ${S.fade?'checked':''}><span>Lighter shades for lower levels</span></label><label class="check"><input type="checkbox" id="stack" ${S.stack?'checked':''}><span>Stack bottom-level teams vertically (narrower chart)</span></label></section>
   <section><h3>People</h3><p>Click anyone on the chart to edit them, or start another top-level box.</p><button data-do="addtop">Add a separate top-level person</button></section>
@@ -475,25 +481,26 @@ $('panel').addEventListener('input',e=>{const id=e.target.id,v=e.target.value,p=
  if(id==='name'){commit(()=>p.name=v,k);$('whoN').textContent=label(p);if(!p.img)document.querySelector('.who i').textContent=initials(p)}else if(id==='job'){commit(()=>p.title=v,k);$('whoJ').textContent=v}
  else if(id==='title'||id==='subtitle')commit(()=>S[id]=v,k);
  else if(id==='note')commit(()=>l.note=v,k);
- else if(id==='armColor')commit(()=>p.color=v,k);else if(id==='lineColor')commit(()=>l.color=v,k);else if(id==='lineW')commit(()=>l.w=+v,k);
+ else if(id==='armColor')commit(()=>p.color=v,k);else if(id==='lineColor')commit(()=>l.color=v,k);else if(id==='bgColor')commit(()=>S.bg=v,k);else if(id==='lineW')commit(()=>l.w=+v,k);
  else if(p?.img&&/^c[xyz]$/.test(id))commit(()=>p.crop[id[1]]=+v,k)});
 $('panel').addEventListener('change',e=>{const t=e.target,id=t.id;
  if(id==='boss'){move(sel.id,t.value||null,$('bring')?.checked??true);panel()}
  else if(id==='fade'||id==='stack')commit(()=>S[id]=t.checked);
  else if(id==='join'&&t.value)commit(()=>S.links.find(l=>l.id===sel.id).members.push(t.value));
- else if(id==='armColor'||id==='lineColor'||id==='lineW')panel();
+ else if(id==='armColor'||id==='lineColor'||id==='lineW'||id==='bgColor')panel();
  lastKey=null});
 $('panel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,p=sel?.t==='p'&&P(sel.id),l=sel?.t==='l'&&S.links.find(q=>q.id===sel.id);
  if(d.flag)commit(()=>{if(p[d.flag])delete p[d.flag];else p[d.flag]=true});
  else if(d.add)add(p.id,d.add);
+ else if(d.bg)commit(()=>S.bg=d.bg);
  else if(d.badges)commit(()=>{if(d.badges==='in')S.badgesIn=true;else delete S.badgesIn});
  else if(d.over)commit(()=>{if(d.over==='chart')S.titleOver='chart';else delete S.titleOver});
  else if(d.font)commit(()=>S.font=d.font);
- else if(d.pal)commit(()=>S.palette=d.pal);
+ else if(d.pal)commit(()=>{S.palette=d.pal;delete S.bg});
  else if(d.color)commit(()=>{if(p)p.color=d.color;else l.color=hex(d.color)});
  else if(d.drop)commit(()=>l.members=l.members.filter(m=>m!==d.drop));
  else({done:()=>pick(null),recolor:()=>commit(()=>{delete p.color}),photo:()=>{photoFor=p.id;$('photoFile').click()},nophoto:()=>commit(()=>{delete p.img;delete p.crop}),left:()=>shift(p.id,-1),right:()=>shift(p.id,1),dotted:()=>startLink([p.id]),del:()=>remove(p.id,false),delall:()=>remove(p.id,true),
-  autonote:()=>commit(()=>{delete l.dx;delete l.dy;delete l.via}),widthreset:()=>commit(()=>{delete l.w}),linereset:()=>commit(()=>{delete l.color}),dellink:()=>{sel=null;commit(()=>S.links=S.links.filter(q=>q!==l))},
+  autonote:()=>commit(()=>{delete l.dx;delete l.dy;delete l.via}),bgreset:()=>commit(()=>{delete S.bg}),widthreset:()=>commit(()=>{delete l.w}),linereset:()=>commit(()=>{delete l.color}),dellink:()=>{sel=null;commit(()=>S.links=S.links.filter(q=>q!==l))},
   addtop:()=>{const n=person(null);n.auto=0;commit(()=>S.people.push(n));pick('p',n.id);reveal(n.id)}})[d.do]?.()});
 
 /* ---------- photos ---------- */
