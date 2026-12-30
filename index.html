@@ -106,6 +106,7 @@ aside p{margin:0;font-size:13px;color:var(--dim)}
 .seg{display:flex;gap:4px;padding:4px;border-radius:13px;background:var(--soft)}.seg button{flex:1;min-height:40px;padding:0 8px;background:none}.seg button[aria-pressed=true]{background:var(--panel);box-shadow:0 0 0 2px var(--hot);font-weight:700}
 .danger{color:var(--bad)}
 .crop{display:grid;grid-template-columns:72px 1fr;gap:4px 10px;align-items:center;font-size:14px}.crop input{width:100%;min-height:32px;accent-color:var(--hot)}
+.thick{display:flex;align-items:center;gap:12px;font-size:14px}.thick input{flex:1;min-height:36px;accent-color:var(--hot)}
 .list{display:grid;gap:6px}.list div{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:11px;padding-left:13px}.list span{flex:1;overflow-wrap:anywhere}
 .list button{background:none;color:var(--bad)}
 @media(max-width:820px){aside{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:min(46%,400px)}.nopanel aside{transform:translateY(calc(100% + 30px))}#wrap:has(~aside) #zoom{transition:none}main:not(.nopanel) #zoom,main:not(.nopanel) #sample{display:none}#toast{bottom:calc(min(46%,400px) + 20px)}.nopanel #toast{bottom:76px}#bar{top:72px}}
@@ -196,7 +197,7 @@ function clean(d){
  const s=blank(),str=(v,n=400)=>typeof v==='string'?v.slice(0,n):'',col=c=>typeof c==='string'&&/^(#[0-9a-f]{6}|a\d{1,3}|top)$/i.test(c)?c:undefined,okId=v=>typeof v==='string'&&/^[\w-]{1,40}$/.test(v),num=(v,a,b,d)=>Number.isFinite(v)?Math.min(b,Math.max(a,v)):d;
  if(!d||!Array.isArray(d.people))throw Error('bad');
  const imgs={};for(const[k,v]of Object.entries(d.images||{}))if(okId(k)&&v&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v.src)&&v.w>0&&v.h>0)imgs[k]={src:v.src,w:+v.w,h:+v.h};
- s.title=str(d.title);s.subtitle=str(d.subtitle);if(Object.hasOwn(FONTS,d.font))s.font=d.font;if(Object.hasOwn(PALETTES,d.palette))s.palette=d.palette;s.fade=d.fade!==false;s.stack=!!d.stack;if(d.titleOver==='chart')s.titleOver='chart';s.sample=!!d.sample;
+ s.title=str(d.title);s.subtitle=str(d.subtitle);if(Object.hasOwn(FONTS,d.font))s.font=d.font;if(Object.hasOwn(PALETTES,d.palette))s.palette=d.palette;s.fade=d.fade!==false;s.stack=!!d.stack;if(d.badgesIn===true)s.badgesIn=true;if(d.titleOver==='chart')s.titleOver='chart';s.sample=!!d.sample;
  const seen=new Set();s.people=[];
  for(const p of d.people)if(p&&okId(p.id)&&!seen.has(p.id)){seen.add(p.id);const q={id:p.id,name:str(p.name),title:str(p.title),parent:okId(p.parent)?p.parent:null,auto:num(p.auto,0,999,0)|0};
   if(col(p.color))q.color=p.color;for(const[f]of FLAGS)if(p[f])q[f]=true;
@@ -204,7 +205,7 @@ function clean(d){
  if(!s.people.length)throw Error('empty');
  const by=new Map(s.people.map(p=>[p.id,p]));
  for(const p of s.people){if(!by.has(p.parent))p.parent=null;const t=new Set([p.id]);let q=p;while(q.parent){if(t.has(q.parent)){q.parent=null;break}t.add(q.parent);q=by.get(q.parent);if(!by.has(q.parent))q.parent=null}}
- s.links=(Array.isArray(d.links)?d.links:[]).filter(l=>l&&Array.isArray(l.members)).map((l,i)=>({id:'l'+i+uid(),members:[...new Set(l.members)].filter(m=>by.has(m)),note:str(l.note,1000),color:/^#[0-9a-f]{6}$/i.test(l.color)?l.color:undefined,dx:Number.isFinite(l.dx)?l.dx:undefined,dy:Number.isFinite(l.dy)?l.dy:undefined,via:bends(l.via,by)})).filter(l=>l.members.length>1);
+ s.links=(Array.isArray(d.links)?d.links:[]).filter(l=>l&&Array.isArray(l.members)).map((l,i)=>({id:'l'+i+uid(),members:[...new Set(l.members)].filter(m=>by.has(m)),note:str(l.note,1000),color:/^#[0-9a-f]{6}$/i.test(l.color)?l.color:undefined,w:Number.isFinite(l.w)?num(l.w,1,6,LINE):undefined,dx:Number.isFinite(l.dx)?l.dx:undefined,dy:Number.isFinite(l.dy)?l.dy:undefined,via:bends(l.via,by)})).filter(l=>l.members.length>1);
  return[s,imgs]}
 const bends=(v,by)=>{const o=Object.entries(v&&typeof v==='object'?v:{}).filter(([k,q])=>by.has(k)&&Array.isArray(q)&&q.length===2&&q.every(Number.isFinite));return o.length?Object.fromEntries(o):undefined};
 const bundle=()=>{const images={};for(const p of S.people)if(p.img&&IMG[p.img])images[p.img]=IMG[p.img];return{app:'org-chart-builder',v:1,...S,images}};
@@ -241,12 +242,15 @@ const width=(t,size,w)=>{cx.font=`${w} ${size}px ${FONTS[S.font]}`;return cx.mea
 function wrap(text,size,w,max){const out=[];for(const para of String(text).split('\n')){let line='';for(let word of para.split(/\s+/)){if(!word)continue;const t=line?line+' '+word:word;if(width(t,size,w)<=max){line=t;continue}if(line)out.push(line);while(width(word,size,w)>max&&word.length>1){let n=word.length-1;while(n>1&&width(word.slice(0,n),size,w)>max)n--;out.push(word.slice(0,n));word=word.slice(n)}line=word}if(line)out.push(line)}return out}
 
 /* ---------- layout ---------- */
+const LINE=2.6; // default dotted line thickness
 const GX=40,PW=64,PH=76;
 function layout(){
  const hasImg=S.people.some(p=>p.img&&IMG[p.img]),W=hasImg?258:208,tx=hasImg?PW+24:14,tw=W-tx-14;
  const cards=new Map();let H=60;
  for(const p of S.people){const name=wrap(p.name||' ',15,700,tw),job=wrap(p.title,12.5,400,tw);
-  const h=name.length*18+job.length*15.5;cards.set(p.id,{p,name,job,h});H=Math.max(H,h+24,hasImg?PH+20:0)}
+  const rows=[];let row=null;
+  if(S.badgesIn)for(const[f,n]of FLAGS)if(p[f]){const w=width(n,10.5,700)+14;if(!row||row.w+5+w>tw){row={w:-5,c:[]};rows.push(row)}row.c.push([f,w]);row.w+=w+5}
+  const h=name.length*18+job.length*15.5+(rows.length?rows.length*22+4:0);cards.set(p.id,{p,name,job,rows,h});H=Math.max(H,h+24,hasImg?PH+20:0)}
  const GY=S.links.length?84:64,solids=[];
  const hits=(a,b)=>a.t-10<b.b&&b.t<a.b+10;
  const build=(p,y)=>{
@@ -308,7 +312,7 @@ function routeLinks(links,cards,box,solids){
  const taken=[],busy=new Uint8Array(N);
  const docks=c=>{const p=c.p,mx=(c.l+c.r)/2,my=(c.t+c.b)/2,q=(c.r-c.l)/4,out=[],put=(x,y,ox,oy,d,cost)=>{const i=xi.get(R(ox)),j=yi.get(R(oy));if(i!=null&&j!=null&&!bn[j*nx+i])out.push({x,y,n:j*nx+i,d,cost:cost+(taken.some(q=>Math.abs(q[0]-x)+Math.abs(q[1]-y)<10)?90:0)})},m=p?12:5;
   for(const y of ys)if(y>c.t+m&&y<c.b-m){const k=.4*Math.abs(y-my);put(c.l,y,c.l-GAP,y,0,k);put(c.r,y,c.r+GAP,y,0,k)}
-  for(const x of xs)if(x>c.l+m&&x<c.r-m){const lf=x<mx;if(p&&Math.abs(x-mx)<22)continue;const k=.4*(p?Math.abs(x-(lf?c.l+q:c.r-q)):Math.abs(x-mx));if(!(p&&(lf?p.key:p.hostile)))put(x,c.t,x,c.t-GAP,1,k);if(!(p&&(lf?p.whistle:p.former)))put(x,c.b,x,c.b+GAP,1,k)}
+  for(const x of xs)if(x>c.l+m&&x<c.r-m){const lf=x<mx;if(p&&Math.abs(x-mx)<22)continue;const k=.4*(p?Math.abs(x-(lf?c.l+q:c.r-q)):Math.abs(x-mx));const b=p&&!S.badgesIn;if(!(b&&(lf?p.key:p.hostile)))put(x,c.t,x,c.t-GAP,1,k);if(!(b&&(lf?p.whistle:p.former)))put(x,c.b,x,c.b+GAP,1,k)}
   return out};
  const search=(sources,goals)=>{
   const g=new Map(),from=new Map(),src=new Map(),heap=[],end=new Map();
@@ -350,8 +354,8 @@ function paint(g,live,baked={}){
  const p=pal(),t=(x,y,s,size,w,fill,anchor='start')=>`<text x="${R(x)}" y="${R(y)}" font-size="${size}" font-weight="${w}" fill="${fill}" text-anchor="${anchor}">${esc(s)}</text>`;
  let o='';
  o+=`<g ${live?'class="wires" ':''}fill="none" stroke="${p.line}" stroke-width="2" stroke-linecap="square">${g.solids.map(s=>`<path d="M${R(s[0])} ${R(s[1])}L${R(s[2])} ${R(s[3])}"/>`).join('')}</g>`;
- for(const k of g.links){const c=k.l.color||p.ink,ds=k.paths.map(q=>round(q,k.joins)),on2=live&&sel?.id===k.l.id;
-  o+=`<g ${live?`data-link="${k.l.id}" tabindex="0" role="button" aria-label="Dotted line: ${esc(k.l.note||'no note')}"`:''}>${live?ds.map((d,i)=>`<path class="grab" data-m="${k.to[i]}" d="${d}" fill="none" stroke="${on2?'#ff2e7e':'transparent'}" stroke-opacity=".35" stroke-width="16" pointer-events="stroke"/>`).join(''):''}${ds.map(d=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="2.6" pointer-events="none" stroke-linecap="round" stroke-dasharray="0.1 6.5"/>`).join('')}${k.joins.map(q=>`<circle cx="${R(q[0])}" cy="${R(q[1])}" r="4.5" fill="${c}" pointer-events="none"/>`).join('')}`;
+ for(const k of g.links){const c=k.l.color||p.ink,lw=k.l.w||LINE,ds=k.paths.map(q=>round(q,k.joins)),on2=live&&sel?.id===k.l.id;
+  o+=`<g ${live?`data-link="${k.l.id}" tabindex="0" role="button" aria-label="Dotted line: ${esc(k.l.note||'no note')}"`:''}>${live?ds.map((d,i)=>`<path class="grab" data-m="${k.to[i]}" d="${d}" fill="none" stroke="${on2?'#ff2e7e':'transparent'}" stroke-opacity=".35" stroke-width="16" pointer-events="stroke"/>`).join(''):''}${ds.map(d=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${lw}" pointer-events="none" stroke-linecap="round" stroke-dasharray="0.1 ${R(lw*1.6+2.4)}"/>`).join('')}${k.joins.map(q=>`<circle cx="${R(q[0])}" cy="${R(q[1])}" r="${R(lw+1.9)}" fill="${c}" pointer-events="none"/>`).join('')}`;
   if(k.box){const b=k.box,mx=(b.l+b.r)/2;o+=k.lines.length?`<rect data-note="1" x="${R(b.l)}" y="${R(b.t)}" width="${R(b.r-b.l)}" height="${R(b.b-b.t)}" rx="6" fill="${p.bg}" stroke="${on2?'#ff2e7e':c}" stroke-width="${on2?2.5:1.2}"/>`+k.lines.map((s,i)=>t(mx,b.t+18+i*16,s,12.5,400,p.ink,'middle')).join(''):`<circle data-note="1" cx="${R(mx)}" cy="${R((b.t+b.b)/2)}" r="6" fill="${c}"/>`}
   o+='</g>'}
  for(const c of g.cards.values()){const q=c.p,s=shade(q),ink=on(s.fill),x=c.l,y=c.t;
@@ -362,8 +366,9 @@ function paint(g,live,baked={}){
    o+=`<rect x="${R(px)}" y="${R(py)}" width="${PW}" height="${PH}" rx="5" fill="none" stroke="${ink}" stroke-opacity=".45"/>`}
   const left=g.hasImg,ax=left?x+g.tx:x+g.W/2,an=left?'start':'middle';let ty=y+(g.H-c.h)/2;
   for(const l of c.name){o+=t(ax,ty+14,l,15,700,ink,an);ty+=18}for(const l of c.job){o+=t(ax,ty+12,l,12.5,400,ink,an);ty+=15.5}
+  ty+=6;for(const r of c.rows){let fx=left?ax:ax-r.w/2;for(const[f,w]of r.c){const[,name,bg,fg]=FLAGS.find(q=>q[0]===f);o+=`<rect x="${R(fx)}" y="${R(ty)}" width="${R(w)}" height="18" rx="9" fill="${bg}" stroke="${ink}" stroke-opacity=".35"/>`+t(fx+w/2,ty+12.8,name,10.5,700,fg,'middle');fx+=w+5}ty+=22}
   /* badges straddle fixed corners, clear of the center where reporting lines meet the box */
-  for(const[f,name,bg,fg]of FLAGS)if(q[f]){const w=width(name,11,700)+16,bx=f==='key'||f==='whistle'?x-8:c.r+8-w,by=(f==='former'||f==='whistle'?c.b:y)-10;
+  if(!S.badgesIn)for(const[f,name,bg,fg]of FLAGS)if(q[f]){const w=width(name,11,700)+16,bx=f==='key'||f==='whistle'?x-8:c.r+8-w,by=(f==='former'||f==='whistle'?c.b:y)-10;
    o+=`<rect x="${R(bx)}" y="${R(by)}" width="${R(w)}" height="20" rx="10" fill="${bg}" stroke="${p.bg}" stroke-width="2"/>`+t(bx+w/2,by+14,name,11,700,fg,'middle')}
   o+='</g>'}
  let y=g.top;o+=`<g ${live?'data-title="1"':''}>${live&&g.tl?`<rect x="${R(g.mid-g.tl/2-8)}" y="${R(y-4)}" width="${R(g.tl+16)}" height="${g.th-30}" fill="transparent"/>`:''}`;
@@ -411,6 +416,7 @@ function add(id,where){const p=P(id),n=person(null);
 function move(id,to,bring=true){const p=P(id);if(id===to||(p.parent===to&&bring)||(p.parent===(to||null)&&bring))return;
  commit(()=>{if(!bring)kids(id).forEach(k=>k.parent=p.parent);
   else if(to&&under(to,id)){/* new boss is on this person's own team: they step up into the vacated spot */const b=P(to);b.parent=p.parent;b.auto=p.auto}
+  const team_=new Set([id,...team(id)]);S.links.forEach(l=>{if(l.members.some(m=>team_.has(m)))delete l.via});
   p.parent=to||null;const i=S.people.indexOf(p);S.people.splice(i,1);S.people.push(p);S.people.forEach(q=>{if(depth(q)===1)setAuto(q)})});
  toast(to?`${label(p)} now reports to ${label(P(to))}`:`${label(p)} is now at the top of the chart`);reveal(id)}
 function remove(id,all){const gone=new Set([id,...(all?team(id):[])]);if(gone.size===S.people.length)return toast('The chart needs at least one person. Use New to start over.');
@@ -446,10 +452,12 @@ function panel(){
   h=`<div class="head"><h2>Dotted line</h2><button class="x" data-do="done" aria-label="Done" title="Done"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <section><label class="lab" for="note">Note on the line</label><textarea id="note" placeholder="For example: approved invoices for both teams">${esc(l.note)}</textarea><p>On the chart, drag any part of the line to bend it, or drag the note to move it.</p>${l.dx!=null||l.via?'<button data-do="autonote">Reset line and note position</button>':''}</section>
   <section><h3>People connected</h3><div class="list">${l.members.map(m=>`<div><span>${esc(label(P(m)))}</span><button data-drop="${m}" ${l.members.length<3?'disabled title="A line needs two people"':''}>Remove</button></div>`).join('')}</div>${rest.length?`<label class="lab" for="join">Add another person</label><select id="join">${opts([['','Choose a person'],...rest.map(p=>[p.id,label(p)])],'')}</select>`:''}</section>
+  <section><h3>Line thickness</h3><div class="thick"><span>Thin</span><input type="range" id="lineW" min="1" max="6" step=".2" value="${l.w||LINE}" aria-label="Line thickness"><span>Thick</span></div><button data-do="widthreset" ${l.w?'':'disabled'}>Reset thickness</button></section>
   <section><h3>Line color</h3>${swatches(l.color||pal().ink,'lineColor')}<button data-do="linereset" ${l.color?'':'disabled'}>Reset line color</button></section>
   <button class="danger" data-do="dellink">Delete this dotted line</button>`}
  else h=`<h2>Chart design</h2>
   <section><label class="lab" for="title">Chart title</label><input type="text" id="title" value="${esc(S.title)}" autocomplete="off"><label class="lab" for="subtitle">Subtitle (optional)</label><input type="text" id="subtitle" value="${esc(S.subtitle)}" autocomplete="off"><h3 id="tpl">Center the title over</h3><div class="seg" role="group" aria-labelledby="tpl"><button data-over="top" aria-pressed="${S.titleOver!=='chart'}">Top person</button><button data-over="chart" aria-pressed="${S.titleOver==='chart'}">Whole chart</button></div></section>
+  <section><h3 id="bpl">Badge placement</h3><div class="seg" role="group" aria-labelledby="bpl"><button data-badges="edge" aria-pressed="${!S.badgesIn}">On the edge</button><button data-badges="in" aria-pressed="${!!S.badgesIn}">Inside the box</button></div></section>
   <section><h3>Color palette</h3><div class="pals">${Object.entries(PALETTES).map(([k,p])=>`<button data-pal="${k}" aria-pressed="${k===S.palette}">${mini(p)}${p.n}</button>`).join('')}</div></section>
   <section><h3>Font</h3><div class="fonts">${Object.entries(FONTS).map(([f,c])=>`<button data-font="${f}" aria-pressed="${f===S.font}"><b style="font-family:${c}">Ag</b>${f}</button>`).join('')}</div></section>
   <section><h3>Layout</h3><label class="check"><input type="checkbox" id="fade" ${S.fade?'checked':''}><span>Lighter shades for lower levels</span></label><label class="check"><input type="checkbox" id="stack" ${S.stack?'checked':''}><span>Stack bottom-level teams vertically (narrower chart)</span></label></section>
@@ -462,24 +470,25 @@ $('panel').addEventListener('input',e=>{const id=e.target.id,v=e.target.value,p=
  if(id==='name'){commit(()=>p.name=v,k);$('whoN').textContent=label(p);if(!p.img)document.querySelector('.who i').textContent=initials(p)}else if(id==='job'){commit(()=>p.title=v,k);$('whoJ').textContent=v}
  else if(id==='title'||id==='subtitle')commit(()=>S[id]=v,k);
  else if(id==='note')commit(()=>l.note=v,k);
- else if(id==='armColor')commit(()=>p.color=v,k);else if(id==='lineColor')commit(()=>l.color=v,k);
+ else if(id==='armColor')commit(()=>p.color=v,k);else if(id==='lineColor')commit(()=>l.color=v,k);else if(id==='lineW')commit(()=>l.w=+v,k);
  else if(p?.img&&/^c[xyz]$/.test(id))commit(()=>p.crop[id[1]]=+v,k)});
 $('panel').addEventListener('change',e=>{const t=e.target,id=t.id;
  if(id==='boss'){move(sel.id,t.value||null,$('bring')?.checked??true);panel()}
  else if(id==='fade'||id==='stack')commit(()=>S[id]=t.checked);
  else if(id==='join'&&t.value)commit(()=>S.links.find(l=>l.id===sel.id).members.push(t.value));
- else if(id==='armColor'||id==='lineColor')panel();
+ else if(id==='armColor'||id==='lineColor'||id==='lineW')panel();
  lastKey=null});
 $('panel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,p=sel?.t==='p'&&P(sel.id),l=sel?.t==='l'&&S.links.find(q=>q.id===sel.id);
  if(d.flag)commit(()=>{if(p[d.flag])delete p[d.flag];else p[d.flag]=true});
  else if(d.add)add(p.id,d.add);
+ else if(d.badges)commit(()=>{if(d.badges==='in')S.badgesIn=true;else delete S.badgesIn});
  else if(d.over)commit(()=>{if(d.over==='chart')S.titleOver='chart';else delete S.titleOver});
  else if(d.font)commit(()=>S.font=d.font);
  else if(d.pal)commit(()=>S.palette=d.pal);
  else if(d.color)commit(()=>{if(p)p.color=d.color;else l.color=hex(d.color)});
  else if(d.drop)commit(()=>l.members=l.members.filter(m=>m!==d.drop));
  else({done:()=>pick(null),recolor:()=>commit(()=>{delete p.color}),photo:()=>{photoFor=p.id;$('photoFile').click()},nophoto:()=>commit(()=>{delete p.img;delete p.crop}),left:()=>shift(p.id,-1),right:()=>shift(p.id,1),dotted:()=>startLink([p.id]),del:()=>remove(p.id,false),delall:()=>remove(p.id,true),
-  autonote:()=>commit(()=>{delete l.dx;delete l.dy;delete l.via}),linereset:()=>commit(()=>{delete l.color}),dellink:()=>{sel=null;commit(()=>S.links=S.links.filter(q=>q!==l))},
+  autonote:()=>commit(()=>{delete l.dx;delete l.dy;delete l.via}),widthreset:()=>commit(()=>{delete l.w}),linereset:()=>commit(()=>{delete l.color}),dellink:()=>{sel=null;commit(()=>S.links=S.links.filter(q=>q!==l))},
   addtop:()=>{const n=person(null);n.auto=0;commit(()=>S.people.push(n));pick('p',n.id);reveal(n.id)}})[d.do]?.()});
 
 /* ---------- photos ---------- */
@@ -509,7 +518,7 @@ stage.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!D)return;con
   D.px=x;D.py=y;if(!D.raf)D.raf=requestAnimationFrame(()=>{if(!D?.live)return;D.raf=0;D.edit=bendTo(D);D.edit(S.links.find(q=>q.id===D.id));draw()})}
  else if(D.k!=='act'){V.x=D.vx+x-D.x;V.y=D.vy+y-D.y;V.auto=false;stage.classList.add('pan');view()}});
 /* on a line: pull that branch to the pointer. on a note: move the note. */
-function bendTo(d){const wx=(d.px-V.x)/V.z,wy=(d.py-V.y)/V.z;if(d.seg){const c=G.cards.get(d.seg),v=[R(wx-(c.l+c.r)/2),R(wy-(c.t+c.b)/2)];return l=>l.via={...l.via,[d.seg]:v}}const v=[R(d.at[0]+(d.px-d.x)/V.z),R(d.at[1]+(d.py-d.y)/V.z)];return l=>[l.dx,l.dy]=v}
+function bendTo(d){const wx=(d.px-V.x)/V.z,wy=(d.py-V.y)/V.z;if(d.seg){const c=G.cards.get(d.seg),v=[R(wx-(c.l+c.r)/2),R(wy-(c.t+c.b)/2)];return l=>l.via={...l.via,[d.seg]:v}}const v=[R(d.at[0]+(d.px-d.x)/V.z),R(d.at[1]+(d.py-d.y)/V.z)];/* old bends were drawn for the old spot; keeping them would send the line back there first */return l=>{[l.dx,l.dy]=v;delete l.via}}
 function endDrag(){const d=D;if(d?.live){cancelAnimationFrame(d.raf);d.edit=bendTo(d);const l=S.links.find(q=>q.id===d.id),w=JSON.parse(d.was);if(l)['dx','dy','via'].forEach((k,i)=>{if(w[i]==null)delete l[k];else l[k]=w[i]});D=null;draw()}
  D=null;stage.classList.remove('pan');over()}
 stage.addEventListener('pointerup',e=>{pts.delete(e.pointerId);const d=D;if(!d)return;if(d.k==='pinch'){if(!pts.size)endDrag();return}endDrag();
