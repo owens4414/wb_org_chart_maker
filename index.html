@@ -207,7 +207,7 @@ function clean(d){
  const s=blank(),str=(v,n=400)=>typeof v==='string'?v.slice(0,n):'',col=c=>typeof c==='string'&&/^(#[0-9a-f]{6}|a\d{1,3}|top)$/i.test(c)?c:undefined,okId=v=>typeof v==='string'&&/^[\w-]{1,40}$/.test(v),num=(v,a,b,d)=>Number.isFinite(v)?Math.min(b,Math.max(a,v)):d;
  if(!d||!Array.isArray(d.people))throw Error('bad');
  const imgs={};for(const[k,v]of Object.entries(d.images||{}))if(okId(k)&&v&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v.src)&&v.w>0&&v.h>0)imgs[k]={src:v.src,w:+v.w,h:+v.h};
- s.title=str(d.title);s.subtitle=str(d.subtitle);if(Object.hasOwn(FONTS,d.font))s.font=d.font;if(Object.hasOwn(PALETTES,d.palette))s.palette=d.palette;s.fade=d.fade!==false;s.stack=!!d.stack;if(typeof d.bg==='string'&&/^#[0-9a-f]{6}$/i.test(d.bg))s.bg=d.bg.toLowerCase();if(typeof d.fill==='string'&&/^#[0-9a-f]{6}$/i.test(d.fill))s.fill=d.fill.toLowerCase();if(d.badgesIn===true)s.badgesIn=true;if(d.titleOver==='chart')s.titleOver='chart';s.sample=!!d.sample;
+ s.title=str(d.title);s.subtitle=str(d.subtitle);if(Object.hasOwn(FONTS,d.font))s.font=d.font;if(Object.hasOwn(PALETTES,d.palette))s.palette=d.palette;s.fade=d.fade!==false;s.stack=!!d.stack;if(typeof d.bg==='string'&&/^#[0-9a-f]{6}$/i.test(d.bg))s.bg=d.bg.toLowerCase();if(typeof d.fill==='string'&&/^#[0-9a-f]{6}$/i.test(d.fill))s.fill=d.fill.toLowerCase();if(d.square===true)s.square=true;if(d.badgesIn===true)s.badgesIn=true;if(d.titleOver==='chart')s.titleOver='chart';s.sample=!!d.sample;
  const seen=new Set();s.people=[];
  for(const p of d.people)if(p&&okId(p.id)&&!seen.has(p.id)){seen.add(p.id);const q={id:p.id,name:str(p.name),title:str(p.title),parent:okId(p.parent)?p.parent:null,auto:num(p.auto,0,999,0)|0};
   if(col(p.color))q.color=p.color;for(const[f]of FLAGS)if(p[f])q[f]=true;
@@ -257,6 +257,7 @@ const width=(t,size,w)=>{cx.font=`${w} ${size}px ${FONTS[S.font]}`;return cx.mea
 function wrap(text,size,w,max){const out=[];for(const para of String(text).split('\n')){let line='';for(let word of para.split(/\s+/)){if(!word)continue;const t=line?line+' '+word:word;if(width(t,size,w)<=max){line=t;continue}if(line)out.push(line);while(width(word,size,w)>max&&word.length>1){let n=word.length-1;while(n>1&&width(word.slice(0,n),size,w)>max)n--;out.push(word.slice(0,n));word=word.slice(n)}line=word}if(line)out.push(line)}return out}
 
 /* ---------- layout ---------- */
+const cr=n=>S.square?0:n; // corner radius: rounded, or right angles
 const LINE=2.6; // default dotted line thickness
 const GX=40,PW=64,PH=76;
 function layout(){
@@ -376,20 +377,20 @@ function paint(g,live,baked={}){
  o+=`<g ${live?'class="wires" ':''}fill="none" stroke="${p.line}" stroke-width="2" stroke-linecap="square">${g.solids.map(s=>`<path d="M${R(s[0])} ${R(s[1])}L${R(s[2])} ${R(s[3])}"/>`).join('')}</g>`;
  for(const k of g.links){const c=k.l.color||p.ink,lw=k.l.w||LINE,ds=k.paths.map(q=>round(q,k.joins)),ar=arrows(k,lw),on2=live&&sel?.id===k.l.id;
   o+=`<g ${live?`data-link="${k.l.id}" tabindex="0" role="button" aria-label="Dotted line: ${esc(k.l.note||'no note')}"`:''}>${live?ds.map((d,i)=>`<path class="grab" data-m="${k.to[i]}" d="${d}" fill="none" stroke="${on2?'#ff2e7e':'transparent'}" stroke-opacity=".35" stroke-width="16" pointer-events="stroke"/>`).join(''):''}${ar.lines.map(q=>`<path d="${round(q,k.joins)}" fill="none" stroke="${c}" stroke-width="${lw}" pointer-events="none" stroke-linecap="round" stroke-dasharray="0.1 ${R(lw*1.6+2.4)}"/>`).join('')}${k.joins.map(q=>`<circle cx="${R(q[0])}" cy="${R(q[1])}" r="${R(lw+1.9)}" fill="${c}" pointer-events="none"/>`).join('')}${ar.heads.map(d=>`<path d="${d}" fill="${c}" stroke="${c}" stroke-width="1" stroke-linejoin="round" pointer-events="none"/>`).join('')}`;
-  if(k.box){const b=k.box,mx=(b.l+b.r)/2;o+=k.lines.length?`<rect data-note="1" x="${R(b.l)}" y="${R(b.t)}" width="${R(b.r-b.l)}" height="${R(b.b-b.t)}" rx="6" fill="${p.bg}" stroke="${on2?'#ff2e7e':c}" stroke-width="${on2?2.5:1.2}"/>`+k.lines.map((s,i)=>t(mx,b.t+18+i*16,s,12.5,400,p.ink,'middle')).join(''):`<circle data-note="1" cx="${R(mx)}" cy="${R((b.t+b.b)/2)}" r="6" fill="${c}"/>`}
+  if(k.box){const b=k.box,mx=(b.l+b.r)/2;o+=k.lines.length?`<rect data-note="1" x="${R(b.l)}" y="${R(b.t)}" width="${R(b.r-b.l)}" height="${R(b.b-b.t)}" rx="${cr(6)}" fill="${p.bg}" stroke="${on2?'#ff2e7e':c}" stroke-width="${on2?2.5:1.2}"/>`+k.lines.map((s,i)=>t(mx,b.t+18+i*16,s,12.5,400,p.ink,'middle')).join(''):`<circle data-note="1" cx="${R(mx)}" cy="${R((b.t+b.b)/2)}" r="6" fill="${c}"/>`}
   o+='</g>'}
  for(const c of g.cards.values()){const q=c.p,s=shade(q),ink=on(s.fill),x=c.l,y=c.t;
-  o+=`<g ${live?`data-id="${q.id}" tabindex="0" role="button" aria-label="${esc(label(q)+', '+q.title)}"`:''}><rect class="hit" x="${R(x)}" y="${R(y)}" width="${g.W}" height="${R(g.H)}" rx="9" fill="${s.fill}" stroke="${s.edge}" stroke-width="${S.fill?3:2}"/>`;
+  o+=`<g ${live?`data-id="${q.id}" tabindex="0" role="button" aria-label="${esc(label(q)+', '+q.title)}"`:''}><rect class="hit" x="${R(x)}" y="${R(y)}" width="${g.W}" height="${R(g.H)}" rx="${cr(9)}" fill="${s.fill}" stroke="${s.edge}" stroke-width="${S.fill?3:2}"/>`;
   if(g.hasImg){const px=x+12,py=y+(g.H-PH)/2,id='c'+q.id;
-   if(q.img&&IMG[q.img]){const b=photoBox(q);o+=baked[q.id]?`<image x="${R(px)}" y="${R(py)}" width="${PW}" height="${PH}" href="${baked[q.id]}"/>`:`<clipPath id="${id}"><rect x="${R(px)}" y="${R(py)}" width="${PW}" height="${PH}" rx="5"/></clipPath><g clip-path="url(#${id})"><image x="${R(px+b.x)}" y="${R(py+b.y)}" width="${R(b.w)}" height="${R(b.h)}" preserveAspectRatio="none" href="${IMG[q.img].src}"/></g>`}
-   else{o+=`<g transform="translate(${R(px)} ${R(py)})"><rect width="${PW}" height="${PH}" rx="5" fill="#e3e8ec"/><circle cx="32" cy="29" r="13" fill="#9aa7b1"/><path d="M7 76C7 57 18 48 32 48S57 57 57 76Z" fill="#9aa7b1"/></g>`}
-   o+=`<rect x="${R(px)}" y="${R(py)}" width="${PW}" height="${PH}" rx="5" fill="none" stroke="${ink}" stroke-opacity=".45"/>`}
+   if(q.img&&IMG[q.img]){const b=photoBox(q);o+=baked[q.id]?`<image x="${R(px)}" y="${R(py)}" width="${PW}" height="${PH}" href="${baked[q.id]}"/>`:`<clipPath id="${id}"><rect x="${R(px)}" y="${R(py)}" width="${PW}" height="${PH}" rx="${cr(5)}"/></clipPath><g clip-path="url(#${id})"><image x="${R(px+b.x)}" y="${R(py+b.y)}" width="${R(b.w)}" height="${R(b.h)}" preserveAspectRatio="none" href="${IMG[q.img].src}"/></g>`}
+   else{o+=`<g transform="translate(${R(px)} ${R(py)})"><rect width="${PW}" height="${PH}" rx="${cr(5)}" fill="#e3e8ec"/><circle cx="32" cy="29" r="13" fill="#9aa7b1"/><path d="M7 76C7 57 18 48 32 48S57 57 57 76Z" fill="#9aa7b1"/></g>`}
+   o+=`<rect x="${R(px)}" y="${R(py)}" width="${PW}" height="${PH}" rx="${cr(5)}" fill="none" stroke="${ink}" stroke-opacity=".45"/>`}
   const left=g.hasImg,ax=left?x+g.tx:x+g.W/2,an=left?'start':'middle';let ty=y+(g.H-c.h)/2;
   for(const l of c.name){o+=t(ax,ty+14,l,15,700,ink,an);ty+=18}for(const l of c.job){o+=t(ax,ty+12,l,12.5,400,ink,an);ty+=15.5}
-  ty+=6;for(const r of c.rows){let fx=left?ax:ax-r.w/2;for(const[f,w]of r.c){const[,name,bg,fg]=FLAGS.find(q=>q[0]===f);o+=`<rect x="${R(fx)}" y="${R(ty)}" width="${R(w)}" height="18" rx="9" fill="${bg}" stroke="${ink}" stroke-opacity=".35"/>`+t(fx+w/2,ty+12.8,name,10.5,700,fg,'middle');fx+=w+5}ty+=22}
+  ty+=6;for(const r of c.rows){let fx=left?ax:ax-r.w/2;for(const[f,w]of r.c){const[,name,bg,fg]=FLAGS.find(q=>q[0]===f);o+=`<rect x="${R(fx)}" y="${R(ty)}" width="${R(w)}" height="18" rx="${cr(9)}" fill="${bg}" stroke="${ink}" stroke-opacity=".35"/>`+t(fx+w/2,ty+12.8,name,10.5,700,fg,'middle');fx+=w+5}ty+=22}
   /* badges straddle fixed corners, clear of the center where reporting lines meet the box */
   if(!S.badgesIn)for(const[f,name,bg,fg]of FLAGS)if(q[f]){const w=width(name,11,700)+16,bx=f==='key'||f==='whistle'?x-8:c.r+8-w,by=(f==='former'||f==='whistle'?c.b:y)-10;
-   o+=`<rect x="${R(bx)}" y="${R(by)}" width="${R(w)}" height="20" rx="10" fill="${bg}" stroke="${p.bg}" stroke-width="2"/>`+t(bx+w/2,by+14,name,11,700,fg,'middle')}
+   o+=`<rect x="${R(bx)}" y="${R(by)}" width="${R(w)}" height="20" rx="${cr(10)}" fill="${bg}" stroke="${p.bg}" stroke-width="2"/>`+t(bx+w/2,by+14,name,11,700,fg,'middle')}
   o+='</g>'}
  let y=g.top;o+=`<g ${live?'data-title="1"':''}>${live&&g.tl?`<rect x="${R(g.mid-g.tl/2-8)}" y="${R(y-4)}" width="${R(g.tl+16)}" height="${g.th-30}" fill="transparent"/>`:''}`;
  for(const l of g.T){o+=t(g.mid,y+28,l,30,700,p.ink,'middle');y+=35}for(const l of g.U){o+=t(g.mid,y+16,l,15,400,p.ink,'middle');y+=21}
@@ -404,7 +405,7 @@ function draw(move=false){const old=G?.cards,was=shown;
  stage.innerHTML=`<g id="view" font-family="${FONTS[S.font]}">${paint(G,true)}<g id="over"></g></g>`;
  view();if(move){glide(was);settle(old)}if(foc)stage.querySelector(`[data-id="${foc}"],[data-link="${foc}"]`)?.focus({preventScroll:true})}
 function view(){shown={x:V.x,y:V.y,z:V.z};let gs=26*V.z;while(gs<16)gs*=2;while(gs>52)gs/=2;$('wrap').style.backgroundImage=`radial-gradient(circle,${pal().ink}2b 1.1px,transparent 1.4px)`;$('wrap').style.backgroundSize=`${gs}px ${gs}px`;$('wrap').style.backgroundPosition=`${V.x}px ${V.y}px`;$('view')?.setAttribute('transform',`translate(${V.x} ${V.y}) scale(${V.z})`);over()}
-function over(){const el=$('over');if(!el)return;let o='';const ring=(c,w)=>`<rect x="${c.l-14}" y="${c.t-14}" width="${G.W+28}" height="${G.H+28}" rx="18" fill="none" stroke="#ff2e7e" stroke-width="${w}" pointer-events="none"/>`;
+function over(){const el=$('over');if(!el)return;let o='';const ring=(c,w)=>`<rect x="${c.l-14}" y="${c.t-14}" width="${G.W+28}" height="${G.H+28}" rx="${cr(18)}" fill="none" stroke="#ff2e7e" stroke-width="${w}" pointer-events="none"/>`;
  if(linking)linking.forEach((id,i)=>{const c=G.cards.get(id);if(c)o+=ring(c,4)+`<circle cx="${c.l}" cy="${c.t}" r="13" fill="#ff2e7e"/><text x="${c.l}" y="${c.t+5}" font-size="14" font-weight="700" text-anchor="middle" fill="#2b0013">${i+1}</text>`});
  else if(sel?.t==='p'){const c=G.cards.get(sel.id),r=Math.min(22,15/V.z),mx=(c.l+c.r)/2,my=(c.t+c.b)/2;
   o+=ring(c,3.5);for(const[a,x,y,n]of[['above',mx,c.t-14,'Add a manager above'],['below',mx,c.b+14,'Add a direct report below'],['peer',c.r+14,my,'Add a peer']])o+=`<g data-act="${a}" role="button" aria-label="${n}"><title>${n}</title><circle cx="${x}" cy="${y}" r="${r*1.35}" fill="transparent"/><circle cx="${x}" cy="${y}" r="${r}" fill="#ff2e7e" stroke="#fff" stroke-width="${2/V.z}"/><path d="M${x-r/2} ${y}h${r}M${x} ${y-r/2}v${r}" stroke="#2b0013" stroke-width="${r/6}" stroke-linecap="round"/></g>`}
@@ -481,6 +482,7 @@ function panel(){
  else h=`<h2>Chart design</h2>
   <section><label class="lab" for="title">Chart title</label><input type="text" id="title" value="${esc(S.title)}" autocomplete="off"><label class="lab" for="subtitle">Subtitle (optional)</label><input type="text" id="subtitle" value="${esc(S.subtitle)}" autocomplete="off"><h3 id="tpl">Center the title over</h3><div class="seg" role="group" aria-labelledby="tpl"><button data-over="top" aria-pressed="${S.titleOver!=='chart'}">Top person</button><button data-over="chart" aria-pressed="${S.titleOver==='chart'}">Whole chart</button></div></section>
   <section><h3 id="bpl">Badge placement</h3><div class="seg" role="group" aria-labelledby="bpl"><button data-badges="edge" aria-pressed="${!S.badgesIn}">On the edge</button><button data-badges="in" aria-pressed="${!!S.badgesIn}">Inside the box</button></div></section>
+  <section><h3 id="crl">Corners</h3><div class="seg" role="group" aria-labelledby="crl"><button data-corners="round" aria-pressed="${!S.square}">Rounded</button><button data-corners="square" aria-pressed="${!!S.square}">Square</button></div></section>
   <section><h3>Color palette</h3><div class="pals">${Object.entries(PALETTES).map(([k,p])=>`<button data-pal="${k}" aria-pressed="${k===S.palette}">${mini(p)}${p.n}</button>`).join('')}</div></section>
   <section><h3>Background color</h3><div class="sw">${BACKS.map(([c,n])=>`<button data-bg="${c}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${pal().bg===c}"></button>`).join('')}<input type="color" id="bgColor" value="${pal().bg}" aria-label="Pick any background color" title="Pick any color"></div><button data-do="bgreset" ${S.bg?'':'disabled'}>Use the palette's own background</button></section>
   <section><h3>Box fill color</h3><div class="sw">${BACKS.map(([c,n])=>`<button data-fill="${c}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${S.fill===c}"></button>`).join('')}<input type="color" id="fillColor" value="${S.fill||'#ffffff'}" aria-label="Pick any box fill color" title="Pick any color"></div><button data-do="fillreset" ${S.fill?'':'disabled'}>Use the palette's own box colors</button><p>Borders keep the palette color, and text switches between dark and light to stay readable.</p></section>
@@ -509,6 +511,7 @@ $('panel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  else if(d.add)add(p.id,d.add);
  else if(d.bg)commit(()=>S.bg=d.bg);
  else if(d.fill)commit(()=>S.fill=d.fill);
+ else if(d.corners)commit(()=>{if(d.corners==='square')S.square=true;else delete S.square});
  else if(d.badges)commit(()=>{if(d.badges==='in')S.badgesIn=true;else delete S.badgesIn});
  else if(d.over)commit(()=>{if(d.over==='chart')S.titleOver='chart';else delete S.titleOver});
  else if(d.font)commit(()=>S.font=d.font);
@@ -543,7 +546,7 @@ stage.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!D)return;con
  if(D.k==='pinch'){if(pts.size<2)return;const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];V.x+=m[0]-D.m[0];V.y+=m[1]-D.m[1];zoomAt(d/(D.d||1),...m);D.d=d;D.m=m;return}
  if(!D.on&&Math.hypot(x-D.x,y-D.y)<6)return;D.on=true;
  if(D.k==='card'&&!linking){const c=G.cards.get(D.id),dx=(x-D.x)/V.z,dy=(y-D.y)/V.z,to=hitCard(x,y,D.id);D.to=to?.p.id;
-  $('over').innerHTML=(to?`<rect x="${to.l-6}" y="${to.t-6}" width="${G.W+12}" height="${G.H+12}" rx="14" fill="#ff2e7e" fill-opacity=".18" stroke="#ff2e7e" stroke-width="5"/>`:'')+`<g transform="translate(${dx} ${dy})" opacity=".85" pointer-events="none"><rect x="${c.l}" y="${c.t}" width="${G.W}" height="${G.H}" rx="9" fill="${shade(c.p).fill}" stroke="#ff2e7e" stroke-width="3"/><text x="${(c.l+c.r)/2}" y="${(c.t+c.b)/2+5}" font-size="15" font-weight="700" text-anchor="middle" fill="${on(shade(c.p).fill)}">${esc(label(c.p))}</text></g>`}
+  $('over').innerHTML=(to?`<rect x="${to.l-6}" y="${to.t-6}" width="${G.W+12}" height="${G.H+12}" rx="${cr(14)}" fill="#ff2e7e" fill-opacity=".18" stroke="#ff2e7e" stroke-width="5"/>`:'')+`<g transform="translate(${dx} ${dy})" opacity=".85" pointer-events="none"><rect x="${c.l}" y="${c.t}" width="${G.W}" height="${G.H}" rx="${cr(9)}" fill="${shade(c.p).fill}" stroke="#ff2e7e" stroke-width="3"/><text x="${(c.l+c.r)/2}" y="${(c.t+c.b)/2+5}" font-size="15" font-weight="700" text-anchor="middle" fill="${on(shade(c.p).fill)}">${esc(label(c.p))}</text></g>`}
  else if(D.k==='link'){const l=S.links.find(q=>q.id===D.id),o=G.links.find(q=>q.l===l);if(!l)return;
   if(!D.live){if(!D.seg&&!o?.box)return;D.live=true;D.was=JSON.stringify([l.dx,l.dy,l.via]);if(o.box)D.at=[(o.box.l+o.box.r)/2-o.mx,(o.box.t+o.box.b)/2-o.my]}
   D.px=x;D.py=y;if(!D.raf)D.raf=requestAnimationFrame(()=>{if(!D?.live)return;D.raf=0;D.edit=bendTo(D);D.edit(S.links.find(q=>q.id===D.id));draw()})}
@@ -571,7 +574,7 @@ new ResizeObserver(()=>{if(G&&V.auto){fit(false);view()}}).observe($('wrap'));
 $('style').onclick=()=>showPanel(!panelOn());
 
 /* ---------- save and open ---------- */
-async function bake(){const out={};for(const p of S.people)if(p.img&&IMG[p.img]){const b=photoBox(p),im=new Image();im.src=IMG[p.img].src;await im.decode();const c=document.createElement('canvas'),k=4;c.width=PW*k;c.height=PH*k;const x=c.getContext('2d');x.beginPath();x.roundRect(0,0,PW*k,PH*k,5*k);x.clip();x.drawImage(im,b.x*k,b.y*k,b.w*k,b.h*k);out[p.id]=c.toDataURL('image/png')}return out}
+async function bake(){const out={};for(const p of S.people)if(p.img&&IMG[p.img]){const b=photoBox(p),im=new Image();im.src=IMG[p.img].src;await im.decode();const c=document.createElement('canvas'),k=4;c.width=PW*k;c.height=PH*k;const x=c.getContext('2d');x.beginPath();x.roundRect(0,0,PW*k,PH*k,cr(5)*k);x.clip();x.drawImage(im,b.x*k,b.y*k,b.w*k,b.h*k);out[p.id]=c.toDataURL('image/png')}return out}
 async function svgText(keep){await fontsReady;const g=layout(),b=g.all,w=R(b.r-b.l),h=R(b.b-b.t),body=paint(g,false,await bake());
  return{w,h,s:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${R(b.l)} ${R(b.t)} ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(S.title||'Org chart')}" font-family="${FONTS[S.font]}"><title>${esc(S.title||'Org chart')}</title>${keep?`<metadata id="orgchart-data">${b64(JSON.stringify(bundle()))}</metadata>`:''}<style>${fontCss(S.font)}</style><rect x="${R(b.l)}" y="${R(b.t)}" width="${w}" height="${h}" fill="${pal().bg}"/>${body}</svg>`}}
 const b64=s=>{const u=new TextEncoder().encode(s);let o='';for(let i=0;i<u.length;i+=32768)o+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(o)};
