@@ -1,8 +1,8 @@
-<!DOCTYPE html> 
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Org chart builder</title>
+<title>Org Chart Builder</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 /* White floating chrome over a full-bleed canvas; the chart's own palette colors the canvas. Light in both themes, by request. */
@@ -31,7 +31,7 @@ header{position:absolute;z-index:5;top:14px;left:14px;right:14px;display:flex;ju
 .pill button{display:flex;align-items:center;gap:8px;background:none;padding:0 11px}.pill button:hover:not(:disabled){background:var(--soft)}
 .pill button.main{background:var(--hot);padding:0 16px}.pill button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
 .pill hr{width:1px;height:22px;border:0;background:var(--line);margin:0 5px}
-h1{font:700 17px/1 "Space Grotesk",Inter,sans-serif;margin:0;padding:0 14px 0 6px;white-space:nowrap}
+h1{font:700 17px/1 "Space Grotesk",Inter,sans-serif;letter-spacing:.03em;margin:0;padding:0 14px 0 6px;white-space:nowrap}
 .mark{width:32px;height:32px;margin-left:5px;flex:none}
 #save{position:relative}
 #menu{position:absolute;right:-5px;top:56px;width:min(300px,calc(100vw - 28px));background:var(--panel);border-radius:16px;padding:10px;display:grid;gap:6px;box-shadow:var(--sh)}
@@ -42,10 +42,10 @@ h1{font:700 17px/1 "Space Grotesk",Inter,sans-serif;margin:0;padding:0 14px 0 6p
 .check input::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;left:3px;top:3px;transition:transform .2s}
 .check input:checked{background:var(--hot)}.check input:checked::after{transform:translateX(16px)}
 @media(max-width:1100px){.pill .t{display:none}}
-@media(max-width:560px){header{top:8px;left:8px;right:8px;justify-content:center}.brand{display:none}.pill button{padding:0 10px}.pill hr{margin:0 1px}}
+@media(max-width:680px){header{top:8px;left:8px;right:8px;justify-content:center}.brand{display:none}.pill button{padding:0 10px}.pill hr{margin:0 1px}}
 </style>
 <header>
-  <div class="pill brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 11v5M8 21v-5h16v5" fill="none" stroke="#8d7c96" stroke-width="2"/><rect x="10" y="3" width="12" height="8" rx="2.5" fill="#ff2e7e"/><rect x="2" y="21" width="12" height="8" rx="2.5" fill="#1d1024"/><rect x="18" y="21" width="12" height="8" rx="2.5" fill="#1d1024"/></svg><h1>Org chart builder</h1></div>
+  <div class="pill brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 11v5M8 21v-5h16v5" fill="none" stroke="#8d7c96" stroke-width="2"/><rect x="10" y="3" width="12" height="8" rx="2.5" fill="#ff2e7e"/><rect x="2" y="21" width="12" height="8" rx="2.5" fill="#1d1024"/><rect x="18" y="21" width="12" height="8" rx="2.5" fill="#1d1024"/></svg><h1>ORG CHART BUILDER</h1></div>
   <div class="pill">
     <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h9a5 5 0 0 1 0 10h-3"/></svg></button>
     <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l4 4-4 4M20 9h-9a5 5 0 0 0 0 10h3"/></svg></button><hr>
@@ -104,6 +104,7 @@ aside p{margin:0;font-size:13px;color:var(--dim)}
 .fonts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.fonts button{padding:9px 4px 8px;font-size:13px;line-height:1.2;color:var(--dim)}.fonts b{display:block;font-size:25px;line-height:1.25;color:var(--ink)}
 .pals button[aria-pressed=true],.fonts button[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--hot);background:var(--lift);color:var(--ink)}
 .seg{display:flex;gap:4px;padding:4px;border-radius:13px;background:var(--soft)}.seg button{flex:1;min-height:40px;padding:0 8px;background:none}.seg button[aria-pressed=true]{background:var(--panel);box-shadow:0 0 0 2px var(--hot);font-weight:700}
+.row button{overflow-wrap:anywhere}.row button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
 .danger{color:var(--bad)}
 .crop{display:grid;grid-template-columns:72px 1fr;gap:4px 10px;align-items:center;font-size:14px}.crop input{width:100%;min-height:32px;accent-color:var(--hot)}
 details{font-size:14px;color:var(--dim)}summary{cursor:pointer;min-height:32px;padding:5px 0}details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 Inter,system-ui,sans-serif;margin:8px 0 0}
@@ -209,7 +210,7 @@ function clean(d){
  if(!s.people.length)throw Error('empty');
  const by=new Map(s.people.map(p=>[p.id,p]));
  for(const p of s.people){if(!by.has(p.parent))p.parent=null;const t=new Set([p.id]);let q=p;while(q.parent){if(t.has(q.parent)){q.parent=null;break}t.add(q.parent);q=by.get(q.parent);if(!by.has(q.parent))q.parent=null}}
- s.links=(Array.isArray(d.links)?d.links:[]).filter(l=>l&&Array.isArray(l.members)).map((l,i)=>({id:'l'+i+uid(),members:[...new Set(l.members)].filter(m=>by.has(m)),note:str(l.note,1000),color:/^#[0-9a-f]{6}$/i.test(l.color)?l.color:undefined,w:Number.isFinite(l.w)?num(l.w,1,6,LINE):undefined,dx:Number.isFinite(l.dx)?l.dx:undefined,dy:Number.isFinite(l.dy)?l.dy:undefined,via:bends(l.via,by)})).filter(l=>l.members.length>1);
+ s.links=(Array.isArray(d.links)?d.links:[]).filter(l=>l&&Array.isArray(l.members)).map((l,i)=>({id:'l'+i+uid(),members:[...new Set(l.members)].filter(m=>by.has(m)),note:str(l.note,1000),color:/^#[0-9a-f]{6}$/i.test(l.color)?l.color:undefined,w:Number.isFinite(l.w)?num(l.w,1,6,LINE):undefined,dx:Number.isFinite(l.dx)?l.dx:undefined,dy:Number.isFinite(l.dy)?l.dy:undefined,via:bends(l.via,by),arrows:Array.isArray(l.arrows)&&l.arrows.some(m=>l.members.includes(m)&&by.has(m))?[...new Set(l.arrows)].filter(m=>l.members.includes(m)&&by.has(m)):undefined})).filter(l=>l.members.length>1);
  return[s,imgs]}
 const bends=(v,by)=>{const o=Object.entries(v&&typeof v==='object'?v:{}).filter(([k,q])=>by.has(k)&&Array.isArray(q)&&q.length===2&&q.every(Number.isFinite));return o.length?Object.fromEntries(o):undefined};
 const bundle=()=>{const images={};for(const p of S.people)if(p.img&&IMG[p.img])images[p.img]=IMG[p.img];return{app:'org-chart-builder',v:1,...S,images}};
@@ -342,7 +343,7 @@ function routeLinks(links,cards,box,solids){
   return{nodes,end:hit[1],start:src.get(first),d:hit[0]&1}};
  for(const o of links){
   const tree=new Set(),rest=new Set(o.ms),near=c=>Math.hypot((c.l+c.r)/2-o.cx,(c.t+c.b)/2-o.cy);o.cx=o.ms.reduce((a,c)=>a+(c.l+c.r)/2,0)/o.ms.length;o.cy=o.ms.reduce((a,c)=>a+(c.t+c.b)/2,0)/o.ms.length;o.paths=[];o.joins=[];o.to=[];
-  let hub=o.box;if(!hub){hub=o.ms.reduce((a,c)=>near(c)<near(a)?c:a);rest.delete(hub)}
+  let hub=o.box;if(!hub){hub=o.ms.reduce((a,c)=>near(c)<near(a)?c:a);rest.delete(hub);o.from=hub.p.id}
   while(rest.size){
    const n=o.paths.length,src=n&&!o.box?[]:docks(hub).filter(k=>!tree.has(k.n));
    /* the second line leaves the note by another side, so the note sits on the line; later ones join wherever is shortest */
@@ -357,14 +358,19 @@ function routeLinks(links,cards,box,solids){
 const tidy=p=>p.filter((q,i)=>!i||i===p.length-1||!((p[i-1][0]===q[0]&&q[0]===p[i+1][0])||(p[i-1][1]===q[1]&&q[1]===p[i+1][1])));
 function round(p,joins=[],r=9){let d=`M${R(p[0][0])} ${R(p[0][1])}`;for(let i=1;i<p.length-1;i++){const[a,b,c]=[p[i-1],p[i],p[i+1]],l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.min(r,l1/2,l2/2);if(!k)continue;if(joins.some(j=>j[0]===b[0]&&j[1]===b[1])){d+=`L${R(b[0])} ${R(b[1])}`;continue}d+=`L${R(b[0]+(a[0]-b[0])*k/l1)} ${R(b[1]+(a[1]-b[1])*k/l1)}Q${R(b[0])} ${R(b[1])} ${R(b[0]+(c[0]-b[0])*k/l2)} ${R(b[1]+(c[1]-b[1])*k/l2)}`}const e=p[p.length-1];return d+`L${R(e[0])} ${R(e[1])}`}
 
+/* arrowheads: the tip touches the person's box and the dots stop at its base */
+function arrows(k,lw){const want=new Set(k.l.arrows||[]),L=Math.min(13,7+lw*1.7),W=3+lw*1.15,heads=[];
+ const trim=(q,atEnd)=>{const n=q.length,[e,f]=atEnd?[q[n-1],q[n-2]]:[q[0],q[1]],d=Math.hypot(f[0]-e[0],f[1]-e[1])||1,ux=(f[0]-e[0])/d,uy=(f[1]-e[1])/d,b=[e[0]+ux*L,e[1]+uy*L];heads.push(`M${R(e[0])} ${R(e[1])}L${R(b[0]-uy*W)} ${R(b[1]+ux*W)}L${R(b[0]+uy*W)} ${R(b[1]-ux*W)}Z`);const m=Math.min(L-1,d-.5),z=[e[0]+ux*m,e[1]+uy*m];return atEnd?[...q.slice(0,-1),z]:[z,...q.slice(1)]};
+ const lines=k.paths.map((q,i)=>{if(want.has(k.to[i]))q=trim(q,true);if(!i&&k.from&&want.has(k.from))q=trim(q,false);return q});return{lines,heads}}
+
 /* ---------- drawing (screen and saved files share this) ---------- */
 const photoBox=p=>{const im=IMG[p.img],c=p.crop||{x:.5,y:.25,z:1},k=Math.max(PW/im.w,PH/im.h)*c.z,w=im.w*k,h=im.h*k;return{x:-(w-PW)*c.x,y:-(h-PH)*c.y,w,h}};
 function paint(g,live,baked={}){
  const p=pal(),t=(x,y,s,size,w,fill,anchor='start')=>`<text x="${R(x)}" y="${R(y)}" font-size="${size}" font-weight="${w}" fill="${fill}" text-anchor="${anchor}">${esc(s)}</text>`;
  let o='';
  o+=`<g ${live?'class="wires" ':''}fill="none" stroke="${p.line}" stroke-width="2" stroke-linecap="square">${g.solids.map(s=>`<path d="M${R(s[0])} ${R(s[1])}L${R(s[2])} ${R(s[3])}"/>`).join('')}</g>`;
- for(const k of g.links){const c=k.l.color||p.ink,lw=k.l.w||LINE,ds=k.paths.map(q=>round(q,k.joins)),on2=live&&sel?.id===k.l.id;
-  o+=`<g ${live?`data-link="${k.l.id}" tabindex="0" role="button" aria-label="Dotted line: ${esc(k.l.note||'no note')}"`:''}>${live?ds.map((d,i)=>`<path class="grab" data-m="${k.to[i]}" d="${d}" fill="none" stroke="${on2?'#ff2e7e':'transparent'}" stroke-opacity=".35" stroke-width="16" pointer-events="stroke"/>`).join(''):''}${ds.map(d=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${lw}" pointer-events="none" stroke-linecap="round" stroke-dasharray="0.1 ${R(lw*1.6+2.4)}"/>`).join('')}${k.joins.map(q=>`<circle cx="${R(q[0])}" cy="${R(q[1])}" r="${R(lw+1.9)}" fill="${c}" pointer-events="none"/>`).join('')}`;
+ for(const k of g.links){const c=k.l.color||p.ink,lw=k.l.w||LINE,ds=k.paths.map(q=>round(q,k.joins)),ar=arrows(k,lw),on2=live&&sel?.id===k.l.id;
+  o+=`<g ${live?`data-link="${k.l.id}" tabindex="0" role="button" aria-label="Dotted line: ${esc(k.l.note||'no note')}"`:''}>${live?ds.map((d,i)=>`<path class="grab" data-m="${k.to[i]}" d="${d}" fill="none" stroke="${on2?'#ff2e7e':'transparent'}" stroke-opacity=".35" stroke-width="16" pointer-events="stroke"/>`).join(''):''}${ar.lines.map(q=>`<path d="${round(q,k.joins)}" fill="none" stroke="${c}" stroke-width="${lw}" pointer-events="none" stroke-linecap="round" stroke-dasharray="0.1 ${R(lw*1.6+2.4)}"/>`).join('')}${k.joins.map(q=>`<circle cx="${R(q[0])}" cy="${R(q[1])}" r="${R(lw+1.9)}" fill="${c}" pointer-events="none"/>`).join('')}${ar.heads.map(d=>`<path d="${d}" fill="${c}" stroke="${c}" stroke-width="1" stroke-linejoin="round" pointer-events="none"/>`).join('')}`;
   if(k.box){const b=k.box,mx=(b.l+b.r)/2;o+=k.lines.length?`<rect data-note="1" x="${R(b.l)}" y="${R(b.t)}" width="${R(b.r-b.l)}" height="${R(b.b-b.t)}" rx="6" fill="${p.bg}" stroke="${on2?'#ff2e7e':c}" stroke-width="${on2?2.5:1.2}"/>`+k.lines.map((s,i)=>t(mx,b.t+18+i*16,s,12.5,400,p.ink,'middle')).join(''):`<circle data-note="1" cx="${R(mx)}" cy="${R((b.t+b.b)/2)}" r="6" fill="${c}"/>`}
   o+='</g>'}
  for(const c of g.cards.values()){const q=c.p,s=shade(q),ink=on(s.fill),x=c.l,y=c.t;
@@ -431,7 +437,7 @@ function move(id,to,bring=true){const p=P(id);if(id===to||(p.parent===to&&bring)
 function remove(id,all){const gone=new Set([id,...(all?team(id):[])]);if(gone.size===S.people.length)return toast('The chart needs at least one person. Use New to start over.');
  const p=P(id);sel=null;
  commit(()=>{const cut=()=>{const ks=all?[]:kids(id);ks.forEach(k=>k.parent=p.parent);S.people=S.people.flatMap(q=>q===p?ks:gone.has(q.id)||ks.includes(q)?[]:[q]);if(!all)ks.forEach(setAuto)};all?cut():keepColors(cut);
-  S.links.forEach(l=>l.members=l.members.filter(m=>!gone.has(m)));S.links=S.links.filter(l=>l.members.length>1)});
+  S.links.forEach(l=>{l.members=l.members.filter(m=>!gone.has(m));gone.forEach(m=>l.arrows?.includes(m)&&setArrow(l,m,false))});S.links=S.links.filter(l=>l.members.length>1)});
  toast(gone.size>1?`Removed ${gone.size} people. Undo brings them back.`:`Removed ${label(p)}. Undo brings them back.`)}
 function shift(id,d){const p=P(id),sib=S.people.filter(q=>q.parent===p.parent),o=sib[sib.indexOf(p)+d];if(!o)return;commit(()=>{const a=S.people.indexOf(p),b=S.people.indexOf(o);S.people[a]=o;S.people[b]=p})}
 function pick(t,id){sel=t?{t,id}:null;lastKey=null;over();if(t==='l'||t===null)draw();panel();if(t)showPanel(true)}
@@ -460,6 +466,7 @@ function panel(){
  else if(sel?.t==='l'){const l=S.links.find(q=>q.id===sel.id),rest=S.people.filter(p=>!l.members.includes(p.id));
   h=`<div class="head"><h2>Dotted line</h2><button class="x" data-do="done" aria-label="Done" title="Done"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <section><label class="lab" for="note">Note on the line</label><textarea id="note" placeholder="For example: approved invoices for both teams">${esc(l.note)}</textarea><p>On the chart, drag any part of the line to bend it, or drag the note to move it.</p>${l.dx!=null||l.via?'<button data-do="autonote">Reset line and note position</button>':''}</section>
+  <section><h3 id="arl">Arrow pointing to</h3><div class="row" role="group" aria-labelledby="arl">${l.members.map(m=>`<button data-arrow="${m}" aria-pressed="${!!l.arrows?.includes(m)}">${esc(label(P(m)))}</button>`).join('')}</div><p>Pick one end, several, or none.</p></section>
   <section><h3>People connected</h3><div class="list">${l.members.map(m=>`<div><span>${esc(label(P(m)))}</span><button data-drop="${m}" ${l.members.length<3?'disabled title="A line needs two people"':''}>Remove</button></div>`).join('')}</div>${rest.length?`<label class="lab" for="join">Add another person</label><select id="join">${opts([['','Choose a person'],...rest.map(p=>[p.id,label(p)])],'')}</select>`:''}</section>
   <section><h3>Line thickness</h3><div class="thick"><span>Thin</span><input type="range" id="lineW" min="1" max="6" step=".2" value="${l.w||LINE}" aria-label="Line thickness"><span>Thick</span></div><button data-do="widthreset" ${l.w?'':'disabled'}>Reset thickness</button></section>
   <section><h3>Line color</h3>${swatches(l.color||pal().ink,'lineColor')}<button data-do="linereset" ${l.color?'':'disabled'}>Reset line color</button></section>
@@ -498,10 +505,13 @@ $('panel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  else if(d.font)commit(()=>S.font=d.font);
  else if(d.pal)commit(()=>{S.palette=d.pal;delete S.bg});
  else if(d.color)commit(()=>{if(p)p.color=d.color;else l.color=hex(d.color)});
- else if(d.drop)commit(()=>l.members=l.members.filter(m=>m!==d.drop));
+ else if(d.arrow)commit(()=>setArrow(l,d.arrow,!l.arrows?.includes(d.arrow)));
+ else if(d.drop)commit(()=>{l.members=l.members.filter(m=>m!==d.drop);setArrow(l,d.drop,false)});
  else({done:()=>pick(null),recolor:()=>commit(()=>{delete p.color}),photo:()=>{photoFor=p.id;$('photoFile').click()},nophoto:()=>commit(()=>{delete p.img;delete p.crop}),left:()=>shift(p.id,-1),right:()=>shift(p.id,1),dotted:()=>startLink([p.id]),del:()=>remove(p.id,false),delall:()=>remove(p.id,true),
   autonote:()=>commit(()=>{delete l.dx;delete l.dy;delete l.via}),bgreset:()=>commit(()=>{delete S.bg}),widthreset:()=>commit(()=>{delete l.w}),linereset:()=>commit(()=>{delete l.color}),dellink:()=>{sel=null;commit(()=>S.links=S.links.filter(q=>q!==l))},
   addtop:()=>{const n=person(null);n.auto=0;commit(()=>S.people.push(n));pick('p',n.id);reveal(n.id)}})[d.do]?.()});
+
+function setArrow(l,m,on){const a=(l.arrows||[]).filter(q=>q!==m);if(on)a.push(m);if(a.length)l.arrows=a;else delete l.arrows}
 
 /* ---------- photos ---------- */
 let photoFor=null;
@@ -588,4 +598,4 @@ window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.ho
 }
 </script>
 </body>
-</html> 
+</html>
